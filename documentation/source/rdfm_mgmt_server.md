@@ -312,12 +312,12 @@ The newly created users can now log in using the RDFM frontend application.
 To configure and run the frontend application, refer to the [RDFM Frontend chapter](rdfm_frontend.md).
 :::
 
-##### Configuring frontend application
+#### Configuring the frontend application
 
 When using the frontend application, logging in functionality is provided by the Keycloak server.
 To integrate the Keycloak server with the frontend application first go to the client details created in the [Keycloak configuration](#keycloak-configuration) section.
 
-Go to `Capability config` and make sure that **Implicit flow** and **Standard flow** are enabled.
+Go to `Capability config` and make sure that **Standard flow** is enabled. This means that authentication will be performed using the [Authorization Code Grant](https://datatracker.ietf.org/doc/html/rfc6749#section-4.1).
 
 Open the `Settings` panel and set **Valid redirect URIs** and **Valid post logout redirect URIs** values to the URL of the frontend application.
 The value depends on the deployment method, if the `rdfm-server` is used to host the frontend application the value can be inferred from the `RDFM_HOSTNAME` and `RDFM_API_PORT` environment variables and will most likely be `http[s]://{RDFM_HOSTNAME}:{RDFM_API_PORT}`.
