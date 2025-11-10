@@ -17,8 +17,6 @@ SPDX-License-Identifier: Apache-2.0
             <Logo id="logo" />
 
             <div id="settings">
-                <a v-if="!loggedIn" class="action-button gray" :href="LOGIN_PATH"> Login </a>
-
                 <div style="position: relative" ref="menu">
                     <img
                         src="../../public/assets/person.png"
@@ -200,6 +198,9 @@ import {
     fetchWrapper,
     LOGIN_PATH,
     LOGOUT_PATH,
+    OAUTH2_CLIENT,
+    OAUTH2_CLIENT_SECRET,
+    OIDC_TOKEN_URL,
     permissions,
     PERMISSIONS_ENDPOINT,
     adminRoles,
@@ -305,6 +306,9 @@ export default {
             accMenuOpen,
             LOGIN_PATH,
             LOGOUT_PATH,
+            OAUTH2_CLIENT,
+            OAUTH2_CLIENT_SECRET,
+            OIDC_TOKEN_URL,
             SECTIONS,
             userName,
             userRoles,
@@ -325,11 +329,6 @@ export default {
                     )),
             );
         },
-        loggedIn(newValue: boolean) {
-            if (!newValue) {
-                window.location.href = LOGIN_PATH;
-            }
-        },
     },
     mounted() {
         if (localStorage.getItem('access_token') !== null) {
@@ -338,6 +337,46 @@ export default {
             window.location.href = LOGIN_PATH;
         }
 
+        // Refreshing access token
+        const tokenLifespan = localStorage.getItem('expires_in');
+        const timeout = tokenLifespan ? parseInt(tokenLifespan) * 1000 - 5000 : 60000;
+
+        const refreshAccessToken = () => {
+            if (localStorage.getItem('refresh_token') === null) {
+                console.error('No refresh token found. Make sure you are logged in.');
+                this.loggedIn = false;
+                window.location.href = LOGIN_PATH;
+                return;
+            }
+            const tokenParams = new URLSearchParams({
+                grant_type: 'refresh_token',
+                refresh_token: localStorage.getItem('refresh_token')!,
+                client_id: OAUTH2_CLIENT,
+                client_secret: OAUTH2_CLIENT_SECRET,
+            });
+
+            fetch(OIDC_TOKEN_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: tokenParams.toString(),
+            }).then((response) => {
+                if (!response.ok) {
+                    console.error('Failed to refresh access token. Please log in again.');
+                    this.loggedIn = false;
+                    window.location.href = LOGIN_PATH;
+                    return;
+                }
+                response.json().then((tokens) => {
+                    localStorage.setItem('access_token', tokens.access_token);
+                    localStorage.setItem('refresh_token', tokens.refresh_token);
+                });
+            });
+            setTimeout(refreshAccessToken, timeout);
+        };
+
+        setTimeout(refreshAccessToken, timeout);
+
+        // Initializing SSE connection
         const accessToken = localStorage.getItem('access_token');
 
         this.intervalID = setInterval(() => {
