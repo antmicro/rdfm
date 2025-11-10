@@ -11,8 +11,10 @@ interface ImportMetaEnv {
     readonly VITE_SERVER_URL: string
     readonly VITE_RDFM_BACKEND: string
     readonly VITE_LOGIN_URL: string
+    readonly VITE_TOKEN_URL: string
     readonly VITE_LOGOUT_URL: string
     readonly VITE_OAUTH2_CLIENT: string
+    readonly VITE_OAUTH2_CLIENT_SECRET: string
 }
 
 interface ImportMeta {
