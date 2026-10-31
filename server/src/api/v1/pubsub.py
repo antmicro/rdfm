@@ -5,6 +5,7 @@ from api.v1.common import api_error
 from api.v1.middleware import (
     device_api,
     check_device_permission,
+    deserialize_schema_from_params,
 )
 from rdfm.permissions import (
         READ_PERMISSION,
@@ -13,11 +14,20 @@ from rdfm.permissions import (
 from rdfm.schema.v1.pubsub import (
         LeaseTopicResponse,
         CheckTopicResponse,
+        TelemetryRecordsParameters,
+        TelemetryRecordsResponse,
+)
+from device_mgmt.telemetry import (
+        InvalidCursor,
+        fetch_device_records,
+        format_cursor,
+        parse_cursor,
 )
 import server
 import configuration
 import models.device
 import traceback
+from kafka.errors import TopicAuthorizationFailedError
 import logging
 
 log = logging.getLogger(__name__)
@@ -184,3 +194,124 @@ def confiscate_topic(identifier: int):
         traceback.print_exc()
         log.error("Exception during confiscate topic: %s", repr(e))
         return api_error("topic confiscating failed", 500)
+
+
+""" Default and maximum number of records returned by the records route """
+RECORDS_DEFAULT_LIMIT = 5000
+RECORDS_MAX_LIMIT = 20000
+
+
+@pubsub_blueprint.route("/api/v1/pubsub/device/<string:mac_address>/records")
+@check_device_permission(READ_PERMISSION)
+@deserialize_schema_from_params(schema_dataclass=TelemetryRecordsParameters,
+                                key="params")
+def fetch_records(mac_address: str, params: TelemetryRecordsParameters):
+    """Read telemetry records produced by a device to its topic.
+
+    Records are returned in pages, oldest first. To read everything since a
+    point in time, start with `since` and keep passing the returned `cursor`
+    while `has_more` is true. To poll for new records, keep passing the
+    latest `cursor`.
+
+    :param mac_address: device MAC address
+    :query since: broker timestamp (UNIX millis) to start reading from,
+                  ignored if `cursor` is given; defaults to 15 minutes ago
+    :query cursor: cursor returned by a previous request
+    :query keys: comma separated list of record keys (logger names) to return
+    :query limit: maximum number of records to return
+                  (default 5000, at most 20000)
+    :status 200: no error
+    :status 204: device exists but it does not have an associated topic
+    :status 400: invalid parameters
+    :status 401: user did not provide authorization data,
+                 or the authorization has expired
+    :status 403: user was authorized, but did not have permission
+                 to read device telemetry
+    :status 404: device with the specified MAC address does not exist
+    :status 500: reading the topic failed, e.g. the server's Kafka principal
+                 is not authorized to read device topics
+
+    :>json string topic: the device topic
+    :>json string cursor: pass as `cursor` to continue reading
+    :>json boolean has_more: whether more records are available right away
+    :>jsonarr integer partition: topic partition of the record
+    :>jsonarr integer offset: offset of the record within the partition
+    :>jsonarr string key: record key, the name of the logger
+    :>jsonarr integer timestamp: Kafka timestamp of the record (UNIX millis)
+    :>jsonarr integer device_timestamp: time at which the device captured
+                                        the entry (UNIX millis), may be null
+    :>jsonarr string entry: the captured entry
+
+    **Example Request**
+
+    .. sourcecode:: http
+
+        GET /api/v1/pubsub/device/02:42:ac:13:00:05/records?keys=CPU&limit=2 HTTP/1.1
+        Accept: application/json
+
+    **Example Response**
+
+    .. sourcecode:: http
+
+        HTTP/1.1 200 OK
+        Content-Type: application/json
+
+        {
+            "topic": "02-42-ac-13-00-05",
+            "cursor": "0:1727",
+            "has_more": true,
+            "records": [
+                {
+                    "partition": 0,
+                    "offset": 1715,
+                    "key": "CPU",
+                    "timestamp": 1775643636020,
+                    "device_timestamp": 1775643636017,
+                    "entry": "cpu:all,tags"
+                },
+                {
+                    "partition": 0,
+                    "offset": 1716,
+                    "key": "CPU",
+                    "timestamp": 1775643636020,
+                    "device_timestamp": 1775643636017,
+                    "entry": "0.31250000021827873,\"{}\""
+                }
+            ]
+        }
+    """
+    try:
+        dev = server.instance._devices_db.get_device_data(mac_address)
+        if dev is None:
+            return api_error("device does not exist", 404)
+
+        limit = params.limit if params.limit is not None else RECORDS_DEFAULT_LIMIT
+        if not 0 < limit <= RECORDS_MAX_LIMIT:
+            return api_error(f"limit must be between 1 and {RECORDS_MAX_LIMIT}", 400)
+
+        try:
+            cursor = parse_cursor(params.cursor) if params.cursor else None
+        except InvalidCursor as e:
+            return api_error(str(e), 400)
+
+        keys = ({k for k in params.keys.split(",") if k}
+                if params.keys else None)
+
+        page = fetch_device_records(dev.mac_address, params.since, cursor, keys, limit)
+        if page is None:
+            return {}, 204  # device exists, but doesn't have a topic
+
+        resp = TelemetryRecordsResponse(topic=page.topic,
+                                        records=page.records,
+                                        cursor=format_cursor(page.positions),
+                                        has_more=page.has_more)
+        return TelemetryRecordsResponse.Schema().dump(resp), 200
+    except TopicAuthorizationFailedError:
+        log.error("Telemetry records fetch for %s: the server's Kafka principal "
+                  "is not authorized to read device topics (it needs the Describe and Read "
+                  "operations on them)", mac_address)
+        return api_error("the management server is not authorized to read device topics", 500)
+    except Exception as e:
+        traceback.print_exc()
+        log.error("Exception during telemetry records fetch: %s", repr(e))
+        return api_error("fetching telemetry records failed", 500)

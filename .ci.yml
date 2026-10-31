@@ -71,10 +71,11 @@ python-pycodestyle-check:
   before_script:
     - (cd tools/rdfm-lint-scripts && pipx install .)
   script:
-    - (cd server && rdfm-lint-pycodestyle)
+    - (cd server && rdfm-lint-pycodestyle --exclude log_pb2.py)
     - (cd manager && rdfm-lint-pycodestyle)
     - (cd common/communication && rdfm-lint-pycodestyle)
     - (cd tools/rdfm-plotter && rdfm-lint-pycodestyle --exclude log_pb2.py)
+    - (cd tools/rdfm-telemetry-faker && rdfm-lint-pycodestyle --exclude log_pb2.py)
 
 python-mypy-check-manager:
   extends: .mypy-check-base
@@ -429,6 +430,14 @@ test-server-pubsub-acl-handling:
   script:
     - cd server
     - poetry run pytest tests/test-pubsub-acl-handling.py -v
+
+test-server-telemetry-records:
+  extends: .build
+  stage: local-tests
+  script:
+    - cd server
+    # Kafka integration tests are skipped unless RDFM_TEST_KAFKA_BOOTSTRAP is set
+    - poetry run pytest tests/test-telemetry-records.py -rs
 
 test-server-pubsub-acl-side-effects:
   extends: .build

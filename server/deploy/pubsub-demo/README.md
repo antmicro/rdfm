@@ -257,7 +257,7 @@ For the `rdfm-management-server-cluster-admin`, two permissions are going to be 
 5. Click on create scoped-based permission
 6. Choose some name, e.g.: `admin-every-topic`
 7. Make the permission tied to the `kafka-cluster:foobarbaz,Topic:*` resource
-8. Choose a set of required authorization scopes. For our use case, `Create` and `Describe` are exactly what's required (the management server only checks is a topic exists, creates it if it's not already present)
+8. Choose a set of required authorization scopes. For our use case, `Create`, `Describe` and `Read` are exactly what's required (the management server checks if a topic exists, creates it if it's not already present, and reads device telemetry from it for the frontend and the `/api/v1/pubsub/device/<mac_address>/records` endpoint)
 9. Make the permission tied to the `Cluster-administration` policy from the previous step
 10. Create another scope based permission
 11. Choose some name, e.g.: `admin-cluster`

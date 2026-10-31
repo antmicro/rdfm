@@ -14,6 +14,9 @@
     "format-check": "prettier --check src/"
   },
   "dependencies": {
+    "d3": "^7.9.0",
+    "d3-svg-annotation": "^2.5.1",
+    "d3fc": "^15.2.13",
     "http-status-codes": "^2.3.0",
     "vue": "^3.4.29",
     "vue-router": "^4.3.3",
@@ -22,6 +25,7 @@
   "devDependencies": {
     "@rushstack/eslint-patch": "^1.8.0",
     "@tsconfig/node20": "^20.1.4",
+    "@types/d3": "^7.4.3",
     "@types/node": "^20.14.5",
     "@vitejs/plugin-vue": "^5.2.4",
     "@vue/eslint-config-prettier": "^9.0.0",

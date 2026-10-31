@@ -123,7 +123,7 @@
       "decisionStrategy": "UNANIMOUS",
       "config": {
         "resources": "[\"kafka-cluster:foobarbaz,Topic:*\"]",
-        "scopes": "[\"Describe\",\"Create\"]",
+        "scopes": "[\"Describe\",\"Create\",\"Read\"]",
         "applyPolicies": "[\"Cluster-administration\"]"
       }
     }

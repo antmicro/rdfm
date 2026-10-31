@@ -53,6 +53,8 @@ export const DEVICE_REMOVE_ACTIONS_ENDPOINT = (mac: string) =>
 export const DEVICE_SHELL_ENDPOINT = (mac: string, token: string) =>
     `/api/v1/devices/${mac}/shell?token=${token}`;
 export const DEVICE_DOWNLOAD_FILE_ENDPOINT = (id: number) => `/api/v2/devices/${id}/fs/file`;
+export const DEVICE_TELEMETRY_ENDPOINT = (mac: string) =>
+    `${SERVER_URL}/api/v1/pubsub/device/${mac}/records`;
 
 export const DEVICE_TAGS_ENDPOINT = (id: number) => `${SERVER_URL}/api/v2/devices/${id}/tags`;
 export const DEVICE_ADD_TAG_ENDPOINT = (id: number, tag: string) =>

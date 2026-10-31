@@ -38,6 +38,12 @@ import {
 import { StatusCodes } from 'http-status-codes';
 import { reactive } from 'vue';
 
+/** Tabs of the device page, selected with the `tab` query parameter */
+export enum DeviceTab {
+    Details = 'details',
+    Telemetry = 'telemetry',
+}
+
 export const pendingDevicesResources = resourcesGetter<PendingDevice[]>(PENDING_ENDPOINT);
 export const registeredDevicesResources = resourcesGetter<RegisteredDevice[]>(DEVICES_ENDPOINT);
 export const updatesInProgressResources = resourcesGetter<DeviceUpdate[]>(PROGRESS_ALL_ENDPOINT);

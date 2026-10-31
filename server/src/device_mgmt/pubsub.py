@@ -73,6 +73,51 @@ class KafkaAdminTokenProvider(AbstractTokenProvider):
         return self._token["access_token"]
 
 
+def mgmt_connection_kwargs() -> dict:
+    """
+    Connection arguments for kafka-python clients (admin, consumer) used by the
+    management server to connect to the MGMT endpoint of the Kafka cluster.
+
+    Returns:
+        A dict of keyword arguments accepted by kafka-python clients.
+    """
+    conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
+
+    # Here we assume that the Kafka configuration mirrors the way RDFM is set up.
+    #   * If encryption is disabled, we expect Kafka and Keycloak to also not
+    #     have encryption enabled.
+    #   * If API auth is disabled, we expect Kafka to have auth disabled on the MGMT endpoint.
+    #     Therefore Keycloak introspection won't be used for that endpoint.
+
+    security_protocol = "PLAINTEXT"
+    sasl_mechanism = None
+
+    if conf.encrypted and not conf.disable_api_auth:
+        security_protocol = "SASL_SSL"
+        sasl_mechanism = "OAUTHBEARER"
+    elif conf.encrypted:
+        security_protocol = "SSL"  # SSL used but the Admin's principal will still be Anonymous
+    elif not conf.disable_api_auth:
+        security_protocol = "SASL_PLAINTEXT"
+        sasl_mechanism = "OAUTHBEARER"
+
+    global _token_provider
+    if not conf.disable_api_auth:
+        if not _token_provider:
+            _token_provider = KafkaAdminTokenProvider(conf.token_auth_client_id,
+                                                      conf.token_auth_client_secret,
+                                                      conf.token_auth_url,
+                                                      conf.token_auth_audience,
+                                                      cacert=(conf.cacert
+                                                              if conf.encrypted else None))
+
+    return dict(bootstrap_servers=conf.mgmt_bootstrap_servers,
+                security_protocol=security_protocol,
+                sasl_mechanism=sasl_mechanism,
+                ssl_cafile=conf.cacert if conf.encrypted else None,
+                sasl_oauth_token_provider=_token_provider)
+
+
 class RdfmKafkaAdminClient(KafkaAdminClient):
     @classmethod
     def quick_create(cls):
@@ -84,41 +129,7 @@ class RdfmKafkaAdminClient(KafkaAdminClient):
         Returns:
             An already usable instance of RdfmKafkaTokenProvider.
         """
-        conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
-
-        # Here we assume that the Kafka configuration mirrors the way RDFM is set up.
-        #   * If encryption is disabled, we expect Kafka and Keycloak to also not
-        #     have encryption enabled.
-        #   * If API auth is disabled, we expect Kafka to have auth disabled on the MGMT endpoint.
-        #     Therefore Keycloak introspection won't be used for that endpoint.
-
-        security_protocol = "PLAINTEXT"
-        sasl_mechanism = None
-
-        if conf.encrypted and not conf.disable_api_auth:
-            security_protocol = "SASL_SSL"
-            sasl_mechanism = "OAUTHBEARER"
-        elif conf.encrypted:
-            security_protocol = "SSL"  # SSL used but the Admin's principal will still be Anonymous
-        elif not conf.disable_api_auth:
-            security_ptocool = "SASL_PLAINTEXT"
-            sasl_mechanism = "OAUTHBEARER"
-
-        global _token_provider
-        if not conf.disable_api_auth:
-            if not _token_provider:
-                _token_provider = KafkaAdminTokenProvider(conf.token_auth_client_id,
-                                                          conf.token_auth_client_secret,
-                                                          conf.token_auth_url,
-                                                          conf.token_auth_audience,
-                                                          cacert=(conf.cacert
-                                                                  if conf.encrypted else None))
-
-        return cls(bootstrap_servers=conf.mgmt_bootstrap_servers,
-                   security_protocol=security_protocol,
-                   sasl_mechanism=sasl_mechanism,
-                   ssl_cafile=conf.cacert if conf.encrypted else None,
-                   sasl_oauth_token_provider=_token_provider)
+        return cls(**mgmt_connection_kwargs())
 
     def lease_topic_for_device(self, device_mac: str) -> str:
         """

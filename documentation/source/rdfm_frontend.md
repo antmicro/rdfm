@@ -74,6 +74,22 @@ Below there is a description of all available variables.
 * `VITE_CUSTOM_STYLESHEET` - (Optional) An URL to a CSS stylesheet. If supplied will be appended to page's head tag
 * `VITE_CUSTOM_LOGO` - (Optional) An URL to an image. If supplied will override the default RDFM logo
 
+## Device telemetry
+
+If the server has the Kafka integration enabled, the *Telemetry* tab of a device page shows the telemetry produced by the device (see the telemetry configuration of the [RDFM Linux device client](./rdfm_linux_device_client.md)).
+Records are read through the `/api/v1/pubsub/device/<mac_address>/records` server endpoint and polled for new ones while the tab is open.
+
+Values are charted for the selected record key (logger name) when the entries are recognized:
+
+* the CSV output of the default RDFM loggers (`tools/loggers`), charted as usage percentages,
+* plain numbers,
+* JSON documents, with every numeric field as a separate series (fields with constant values start hidden).
+
+For other formats, values can be extracted with a regular expression with a capture group, e.g. `"usr":([0-9.]+)`.
+The latest raw entries are listed below the chart.
+
+To work on this feature without a device, use the telemetry development setup described in `server/deploy/telemetry-dev/README.md`, which includes a fake device producing telemetry.
+
 ## Formatting
 
 To format the code using `prettier` run the following command:

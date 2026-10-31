@@ -255,7 +255,27 @@ Component wraps functionality for displaying and working with a single rdfm devi
             </div>
         </template>
 
-        <div class="device-container" v-if="device">
+        <div class="tabs" v-if="device">
+            <button
+                :class="['action-button gray', { 'tab-active': activeTab == DeviceTab.Details }]"
+                @click="setTab(DeviceTab.Details)"
+            >
+                Details
+            </button>
+            <button
+                v-if="allowedTo('read', 'device', device?.id)"
+                :class="['action-button gray', { 'tab-active': activeTab == DeviceTab.Telemetry }]"
+                @click="setTab(DeviceTab.Telemetry)"
+            >
+                Telemetry
+            </button>
+        </div>
+
+        <div class="device-container" v-if="device && activeTab == DeviceTab.Telemetry">
+            <DeviceTelemetry :macAddress="device.mac_address" />
+        </div>
+
+        <div class="device-container" v-if="device && activeTab == DeviceTab.Details">
             <div class="block">
                 <p class="title">MAC Address</p>
                 <pre class="small"><code>{{ device.mac_address }}</code></pre>
@@ -744,6 +764,33 @@ Component wraps functionality for displaying and working with a single rdfm devi
     flex: 1;
 }
 
+.tabs {
+    display: flex;
+    gap: 6px;
+    margin: 2em 2em 0 2em;
+
+    button {
+        padding: 0.6em 1.2em;
+        color: var(--gray-900);
+
+        &.tab-active {
+            color: var(--gray-1000);
+            background-color: var(--background-200);
+            border-bottom-color: var(--background-200);
+            border-bottom-left-radius: 0;
+            border-bottom-right-radius: 0;
+            position: relative;
+            z-index: 1;
+            margin-bottom: -2px;
+        }
+    }
+
+    & + .device-container {
+        margin-top: 0;
+        border-top-left-radius: 0;
+    }
+}
+
 .device-container {
     background-color: var(--background-200);
 
@@ -827,6 +874,7 @@ import File from '../icons/File.vue';
 import Completed from '../icons/Completed.vue';
 import Pending from '../icons/Pending.vue';
 import Delete from '../icons/Delete.vue';
+import DeviceTelemetry from './DeviceTelemetry.vue';
 import {
     registeredDevicesResources,
     groupResources,
@@ -840,6 +888,7 @@ import {
     execAction,
     type Action,
     deviceActions,
+    DeviceTab,
 } from './devices';
 import { useRoute, useRouter } from 'vue-router';
 import { ActiveTab } from '@/views/HomeView.vue';
@@ -863,6 +912,7 @@ export default {
         Completed,
         Pending,
         Delete,
+        DeviceTelemetry,
     },
     unmounted() {
         if (this.interval !== null) clearInterval(this.interval);
@@ -1154,6 +1204,16 @@ export default {
             }
         };
 
+        // Selected tab is kept in the URL, so it survives reloads and can be linked
+        const activeTab = computed(() =>
+            route.query.tab == DeviceTab.Telemetry ? DeviceTab.Telemetry : DeviceTab.Details,
+        );
+        const setTab = (tab: DeviceTab) => {
+            router.replace({
+                query: { ...route.query, tab: tab == DeviceTab.Details ? undefined : tab },
+            });
+        };
+
         const isTerminalOpened = ref<boolean>(false);
         const isFullscreen = ref<boolean>(false);
 
@@ -1209,6 +1269,9 @@ export default {
             isFullscreen,
             disconnect,
             allowedTo,
+            DeviceTab,
+            activeTab,
+            setTab,
         };
     },
 };

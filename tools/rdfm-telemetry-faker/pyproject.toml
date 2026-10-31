@@ -1,0 +1,23 @@
+[project]
+name = "rdfm-telemetry-faker"
+version = "0.1.0"
+description = "Fake RDFM device producing telemetry, for development and testing"
+authors = [
+    { name = "Antmicro Ltd.", email = "contact@antmicro.com" }
+]
+license = "Apache-2.0"
+readme = "README.md"
+requires-python = ">=3.11, <4.0"
+dependencies = [
+    "kafka-python (>=2.2.15,<3.0.0)",
+    "protobuf (>=4.21.0,<7.0.0)",
+    "requests (>=2.31.0,<3.0.0)",
+    "cryptography (>=42.0.0)",
+]
+
+[project.scripts]
+rdfm-telemetry-faker = "rdfm_telemetry_faker.main:main"
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
