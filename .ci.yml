@@ -399,6 +399,14 @@ test-actions:
     - poetry run pytest tests/test-actions.py -v --postgres
   <<: *artifact_server_logs
 
+test-server-user-device-permissions:
+  extends: .build
+  stage: local-tests
+  script:
+    - cd server
+    - poetry run pytest tests/test-server-user-device-permissions.py --sqlite
+    - poetry run pytest tests/test-server-user-device-permissions.py --postgres
+
 test-progress-api:
   extends: .build
   stage: local-tests

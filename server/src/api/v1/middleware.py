@@ -692,9 +692,19 @@ def check_device_permission(permission: str, allow_token_from_url: bool = False)
                     check_admin_rights(user_roles, not write_permission)):
                 return f(*args, **kwargs)
 
-            device = server.instance._devices_db.get_device_data(kwargs["mac_address"])
+            # Routes identify the device either by its MAC address or its ID
+            if "mac_address" in kwargs:
+                device = server.instance._devices_db.get_device_data(kwargs["mac_address"])
+            elif "identifier" in kwargs:
+                device = server.instance._devices_db.fetch_one(kwargs["identifier"])
+            else:
+                raise RuntimeError("check_device_permission requires a route with "
+                                   "a `mac_address` or `identifier` parameter")
 
-            if check_user_permissions(DEVICE_RESOURCE, user_id, device.id, permission):
+            # An unknown device is treated like one the user has no permission
+            # to, so its existence is not revealed
+            if device is not None and check_user_permissions(
+                    DEVICE_RESOURCE, user_id, device.id, permission):
                 return f(*args, **kwargs)
             if write_permission:
                 return api_error(f"insufficient permission to a resource", 403)
