@@ -20,7 +20,7 @@ from request_models import (
 )
 
 import simple_websocket
-from auth.token import DeviceToken
+from auth.device_token import DeviceToken
 import rdfm.ws
 from rdfm.ws import (
     RDFM_WS_INVALID_REQUEST,

@@ -5,7 +5,7 @@ from flask import Blueprint, request
 import models.device
 import models.group
 from rdfm.schema.v1.logs import LogRouteParameters, LogBatch, Log
-from auth.token import DeviceToken
+from auth.device_token import DeviceToken
 import models.log
 import server
 from api.v1.common import api_error

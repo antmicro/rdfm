@@ -10,7 +10,7 @@ from models.device import Device
 from rdfm.schema.v1.updates import META_MAC_ADDRESS
 from auth import JWT_ALGO
 import server
-from auth.token import DeviceToken
+from auth.device_token import DeviceToken
 import logging
 
 log = logging.getLogger(__name__)
