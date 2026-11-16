@@ -8,6 +8,7 @@ import auth.upload_token
 from pathlib import Path, PosixPath
 from typing import Type
 from storage.common import upload_part_count
+import auth.download_token
 import logging
 
 log = logging.getLogger(__name__)
@@ -86,8 +87,10 @@ class LocalStorage:
             / metadata["rdfm.storage.local.uuid"]
         )
         path = f"/local_storage/{storage_path}"
-        # Expiration time ignored, as local storage is just for debugging
-        return urllib.parse.urljoin(f"{schema}://{hostname}:{port}", path)
+        token = auth.download_token.acquire_token(metadata["rdfm.storage.local.uuid"], expiry)
+        return urllib.parse.urljoin(f"{schema}://{hostname}:{port}",
+                                    path) + "?" + urllib.parse.urlencode(
+                                        {"token": token})
 
     """Deletes the specified package from storage
     """

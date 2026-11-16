@@ -26,6 +26,7 @@ from api.v1.common import api_error
 from rdfm.schema.v1.packages import Package
 from api.v1.middleware import public_api
 from rdfm.schema.v1.packages import META_STORAGE_DIRECTORY
+import auth.download_token
 import logging
 
 log = logging.getLogger(__name__)
@@ -439,11 +440,19 @@ def fetch_local_package(name: str):
 
     :param name: identifier (UUID) of the package object in local storage
     :status 200: no error
+    :status 401: token missing or invalid
+    :status 403: token does not match requested resource or link expired
     :status 404: specified package does not exist
     """
+    token = auth.download_token.decode_and_verify_token(request.args.get("token", ""))
+    if token is None:
+        abort(401)
+    if token.object_id != name:
+        abort(403)
     conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
     storage_location = Path(conf.package_dir).resolve()
     package = (storage_location / name).resolve()
     if not package.is_relative_to(storage_location):
         abort(404)
+
     return send_from_directory(str(package.parent), str(package.name))
