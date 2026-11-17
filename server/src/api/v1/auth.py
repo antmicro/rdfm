@@ -16,12 +16,15 @@ from auth.device import DeviceToken
 from flask import Blueprint, request, current_app
 import server
 import logging
+import time
+from math import isclose
 
 log = logging.getLogger(__name__)
 
 
 auth_blueprint: Blueprint = Blueprint("rdfm-server-auth", __name__)
 DEVICE_SIGNATURE_HEADER = "X-RDFM-Device-Signature"
+TIMESTAMP_FRESHNESS_PERIOD = auth.device.DEVICE_JWT_EXPIRY * 0.2
 
 
 @auth_blueprint.route("/api/v1/auth/device", methods=["POST"])
@@ -35,7 +38,7 @@ def check_in(register_request: AuthRegisterRequest):
     All device clients must first authorize with the RDFM server via this endpoint.
 
     :status 200: no error
-    :status 400: invalid schema, or provided signature is invalid
+    :status 400: invalid schema, provided signature is invalid, or timestamp outdated
     :status 401: device was not authorized by an administrator yet
     :status 403: device not already registered and new device authorization requests disabled
 
@@ -111,6 +114,15 @@ def check_in(register_request: AuthRegisterRequest):
             return api_error(
                 "device not already registered; new authorization requests are disabled",
                 403,
+            )
+
+        # Timestamp freshness check
+        if not isclose(time.time(),
+                       register_request.timestamp,
+                       abs_tol=TIMESTAMP_FRESHNESS_PERIOD):
+            return api_error(
+                f"included timestamp is not within {TIMESTAMP_FRESHNESS_PERIOD} seconds from now",
+                400,
             )
 
         try:
