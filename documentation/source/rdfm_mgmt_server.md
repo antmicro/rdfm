@@ -61,6 +61,7 @@ HTTP/WSGI configuration:
 - `RDFM_GUNICORN_WORKER_TIMEOUT` - (when using Gunicorn) maximum allowed timeout of request handling on the server worker. Configuring this option may be necessary when uploading large packages.
 - `RDFM_INCLUDE_FRONTEND_ENDPOINT` - specifies whether the RDFM server should serve the frontend application. If set, the server will serve the frontend application from endpoint `/api/static/frontend`. Before setting this variable, the frontend application must be built and placed in the `frontend/dist` directory.
 - `RDFM_FRONTEND_APP_URL` - specifies URL to the frontend application. This variable is required when `RDFM_INCLUDE_FRONTEND_ENDPOINT` is not set, as backend HTTP server has to know where to redirect the **user**.
+- `RDFM_DISABLE_NEW_AUTH_REQUESTS` - disables registration requests for new devices. Recommended if the server is available on a public network.
 
 API OAuth2 configuration (must be present when `RDFM_DISABLE_API_AUTH` is omitted):
 
@@ -390,10 +391,13 @@ The following is a list of considerations when deploying the RDFM server:
 
 1. HTTPS **must** be enabled; `RDFM_DISABLE_ENCRYPTION` **must not** be set (or the server is behind a dedicated reverse proxy that adds HTTPS on the edge).
 2. API authentication **must** be enabled; `RDFM_DISABLE_API_AUTH` **must not** be set.
-3. RDFM **must** use a production WSGI server; `RDFM_WSGI_SERVER` **must not** be set to `werkzeug`.
+3. New device registration requests **should** be disabled (`RDFM_DISABLE_NEW_AUTH_REQUESTS`) if the RDFM server is accessible over the public internet.
+   At this time, RDFM does not allow importing devices manually -- register your devices first and disable registration requests after they are ready.
+   Otherwise, any host is able to send a registration request for any MAC address.
+4. RDFM **must** use a production WSGI server; `RDFM_WSGI_SERVER` **must not** be set to `werkzeug`.
    When not provided, the server defaults to using a production-ready WSGI server (`gunicorn`).
    The development server (`werkzeug`) does not provide sufficient performance to handle production workloads, and a high percentage of requests will be dropped under heavy load.
-4. RDFM **must** use a dedicated (S3) package storage location; the local directory driver does not provide adequate performance when compared to dedicated object storage.
+5. RDFM **must** use a dedicated (S3) package storage location; the local directory driver does not provide adequate performance when compared to dedicated object storage.
 
 Refer to the configuration chapters above for guidance on configuring each aspect of the RDFM server:
 

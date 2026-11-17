@@ -118,6 +118,7 @@ def setup_with_config_from_env() -> Flask:
     config.create_mocks = "RDFM_INSERT_TEST_MOCKS" in os.environ
     config.debug = "RDFM_DEBUG_MODE" in os.environ
     config.enable_pubsub = configuration.ENV_ENABLE_KAFKA_INTEGRATION in os.environ
+    config.enable_new_auth_requests = "RDFM_DISABLE_NEW_AUTH_REQUESTS" not in os.environ
     if not configuration.parse_from_environment(config):
         raise RuntimeError(
             "Parsing variables from the environment failed, "
@@ -208,6 +209,12 @@ def parse_config_from_cli() -> configuration.ServerConfig:
         action="store_true",
         dest="disable_api_auth",
         help="disable API authentication",
+    )
+    parser.add_argument(
+        "--no-new-auth-requests",
+        action="store_false",
+        dest="enable_new_auth_requests",
+        help="disable receiving new device registration requests",
     )
     parser.add_argument(
         "--test-mocks",

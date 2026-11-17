@@ -11,8 +11,9 @@ import models.device
 import models.registration
 from api.v1.common import api_error
 from rdfm.schema.v1.devices import AuthRegisterRequest, RemovePendingRequest
+from rdfm.schema.v1.updates import META_MAC_ADDRESS
 from auth.device import DeviceToken
-from flask import Blueprint, request
+from flask import Blueprint, request, current_app
 import server
 import logging
 
@@ -36,6 +37,7 @@ def check_in(register_request: AuthRegisterRequest):
     :status 200: no error
     :status 400: invalid schema, or provided signature is invalid
     :status 401: device was not authorized by an administrator yet
+    :status 403: device not already registered and new device authorization requests disabled
 
     :<json dict[str, str|list] metadata: device metadata
     :<json str public_key: the device's RSA public key, in PEM format, with
@@ -84,6 +86,7 @@ def check_in(register_request: AuthRegisterRequest):
             "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXZpY2VfaWQiOiIwMDowMDowMDowMDowMDowMCIsImNyZWF0ZWQiOjE2OTQ0MTQ0NTYsImV4cGlyZXMiOjMwMH0.cG37RTA1niB8NhokqI0ryvDKZj_0eRpWWEeqawu4IYE"
         }
     """  # noqa: E501
+    conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
     try:
         if DEVICE_SIGNATURE_HEADER not in request.headers:
             return api_error(
@@ -100,6 +103,15 @@ def check_in(register_request: AuthRegisterRequest):
 
         # The above steps verify that the requester owns the private key
         # associated with the given public key.
+
+        if not (conf.enable_new_auth_requests
+                or auth.device.verify_authorization(
+                    register_request.metadata[META_MAC_ADDRESS],
+                    register_request.public_key)):
+            return api_error(
+                "device not already registered; new authorization requests are disabled",
+                403,
+            )
 
         try:
             token: str

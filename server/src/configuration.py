@@ -147,6 +147,11 @@ class ServerConfig:
     """
     disable_api_auth: bool
 
+    """ Determines whether new device registration requests should be accepted.
+        This should be disabled if server is available over the public internet.
+    """
+    enable_new_auth_requests: bool
+
     """ URL to OAuth2 login endpoint.
         This is used to redirect user to the OAuth2 login page
         to authenticate.
