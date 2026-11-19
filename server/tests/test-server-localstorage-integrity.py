@@ -8,7 +8,9 @@ import time
 import jwt
 import hashlib
 import tempfile
+import shutil
 import auth.upload_token
+import auth.download_token
 from auth import JWT_ALGO
 from configuration import ServerConfig
 from storage.local import LocalStorage
@@ -22,6 +24,7 @@ os.environ["JWT_SECRET"] = TEST_JWT_SECRET
 DOWNLOAD_BUCKET_SUBDIR = "test_bucket"
 MULTIPART_UPLOAD_FULL_SIZE = int(2.56e+8)
 MULTIPART_UPLOAD_DEFAULT_EXPIRY = 3600
+DOWNLOAD_DEFAULT_EXPIRY = 3600
 TEST_UPLOAD_NAME = "test.dat"
 
 
@@ -61,6 +64,16 @@ def create_artifact_for_upload() -> str:
     tmp_file.write(random.randbytes(MULTIPART_UPLOAD_FULL_SIZE))
     yield tmp_file.name
     os.remove(tmp_file.name)
+
+
+@pytest.fixture
+def upsert_artifact(setup_server, create_local_driver, create_artifact_for_upload) -> str:
+    metadata = dict()
+    status = create_local_driver.upsert(metadata, create_artifact_for_upload)
+    assert status == True, "Upserting artifact should have succeeded"
+    uuid = metadata.get("rdfm.storage.local.uuid")
+    assert uuid is not None, "Object ID should not be None"
+    return uuid
 
 
 def test_upload_token_decode_expired():
@@ -146,6 +159,8 @@ def test_server_localstorage_multipart_integrity_ok(setup_server, create_multipa
 
     mpu.complete_upload(etags)
 
+    shutil.rmtree(mpu.local_storage.config.package_dir)
+
 
 def test_server_localstorage_multipart_integrity_bad(setup_server, create_multipart_downloader, mint_upload_urls, create_artifact_for_upload):
     mpu = create_multipart_downloader
@@ -180,9 +195,42 @@ def test_server_localstorage_multipart_integrity_bad(setup_server, create_multip
     else:
         pytest.fail("Complete upload shouldn't succeed in the case of en Etag mismatch")
 
+    shutil.rmtree(mpu.local_storage.config.package_dir)
+
 
 def test_server_localstorage_data_over_max_size(setup_server, mint_upload_token):
     url = f"http://{HOSTNAME}:{PORT}/local_storage_multipart/parts/{TEST_UPLOAD_NAME}?token={mint_upload_token}"
     data = (MAX_UPLOAD_PART_SIZE + 1) * b"\xff"
     resp = requests.put(url, data)
     assert 413 == resp.status_code, "PUT request should be rejected because of the exceeding file size"
+
+
+def test_server_localstorage_unauthenticated_download(setup_server, upsert_artifact):
+    url = f"http://{HOSTNAME}:{PORT}/local_storage/{upsert_artifact}"
+    resp = requests.get(url)
+    assert 401 == resp.status_code, "Unauthenticated download from local storage should be denied with 401"
+
+
+def test_server_localstorage_download_expired_token(setup_server, upsert_artifact):
+    token = auth.download_token.acquire_token(upsert_artifact, 1)
+    time.sleep(2)
+    url = f"http://{HOSTNAME}:{PORT}/local_storage/{upsert_artifact}"
+    params = {"token": token}
+    resp = requests.get(url, params)
+    assert 401 == resp.status_code, "Download from local storage with expired token should be denied with 401"
+
+
+def test_server_localstorage_download_incorrect_token(setup_server, upsert_artifact):
+    token = auth.download_token.acquire_token("completely wrong object name", DOWNLOAD_DEFAULT_EXPIRY)
+    url = f"http://{HOSTNAME}:{PORT}/local_storage/{upsert_artifact}"
+    params = {"token": token}
+    resp = requests.get(url, params)
+    assert 403 == resp.status_code, "Download from local storage with incorrect token should be denied with 403"
+
+
+def test_server_localstorage_authenticated_download(setup_server, upsert_artifact):
+    token = auth.download_token.acquire_token(upsert_artifact, DOWNLOAD_DEFAULT_EXPIRY)
+    url = f"http://{HOSTNAME}:{PORT}/local_storage/{upsert_artifact}"
+    params = {"token": token}
+    resp = requests.get(url, params)
+    assert 200 == resp.status_code, "Download from local storage with valid token should succeed"
