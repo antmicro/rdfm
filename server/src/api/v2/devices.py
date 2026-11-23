@@ -482,7 +482,7 @@ def get_action_log(mac_address: str):
 
         [
         {
-            "id": c5f9d50a-1949-4937-b80d-3c07c3474750,
+            "id": "c5f9d50a-1949-4937-b80d-3c07c3474750",
             "action": "echo",
             "created": "2025-09-26T12:25:44.638747",
             "status": "pending",
@@ -490,7 +490,7 @@ def get_action_log(mac_address: str):
             "generated_files": []
         },
         {
-            "id": b07639e7-7b0c-4e6d-9531-21a92c441f98,
+            "id": "b07639e7-7b0c-4e6d-9531-21a92c441f98",
             "action": "sleepTwoSeconds",
             "created": "2025-09-26T12:15:32.047079",
             "status": "success",
@@ -504,13 +504,13 @@ def get_action_log(mac_address: str):
             ]
         },
         {
-            "id": c48cd63b-511d-4ea4-a888-065a82fb9803,
+            "id": "c48cd63b-511d-4ea4-a888-065a82fb9803",
             "action": "sleepFiveSeconds",
             "created": "2025-09-26T11:14:55.160802",
             "status": "error",
             "download_url": null,
             "generated_files": []
-        },
+        }
         ]
 
     """

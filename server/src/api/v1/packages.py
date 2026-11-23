@@ -284,7 +284,7 @@ def download_package(identifier: int):
         Content-Type: application/json
 
         {
-            download_url: "http://rdfm-server:5000/local_storage/073a9de3-ced4-4089-a5fa-81953781c0e6"
+            "download_url": "http://rdfm-server:5000/local_storage/073a9de3-ced4-4089-a5fa-81953781c0e6"
         }
     """  # noqa: E501
 

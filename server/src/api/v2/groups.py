@@ -327,7 +327,7 @@ def create():
         Accept: application/json, text/javascript
 
         {
-            priority: 1,
+            "priority": 1,
             "metadata":
             {
                 "description": "A test group",
@@ -517,7 +517,7 @@ def change_priority(identifier: int, priority_request: AssignPriorityRequest):
                  to modify groups
     :status 404: the specified group does not exist
     :status 409: at least one device which is assigned to this group is also
-    assigned to another group with the requested priority
+                 assigned to another group with the requested priority
 
     :<json int priority: new group priority to set
 
