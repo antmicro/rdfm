@@ -25,6 +25,7 @@ log = logging.getLogger(__name__)
 auth_blueprint: Blueprint = Blueprint("rdfm-server-auth", __name__)
 DEVICE_SIGNATURE_HEADER = "X-RDFM-Device-Signature"
 TIMESTAMP_FRESHNESS_PERIOD = auth.device.DEVICE_JWT_EXPIRY * 0.2
+MAX_AUTH_REQUEST_SIZE = 1024
 
 
 @auth_blueprint.route("/api/v1/auth/device", methods=["POST"])
@@ -89,6 +90,7 @@ def check_in(register_request: AuthRegisterRequest):
             "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJkZXZpY2VfaWQiOiIwMDowMDowMDowMDowMDowMCIsImNyZWF0ZWQiOjE2OTQ0MTQ0NTYsImV4cGlyZXMiOjMwMH0.cG37RTA1niB8NhokqI0ryvDKZj_0eRpWWEeqawu4IYE"
         }
     """  # noqa: E501
+    request.max_content_length = MAX_AUTH_REQUEST_SIZE
     conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
     try:
         if DEVICE_SIGNATURE_HEADER not in request.headers:
