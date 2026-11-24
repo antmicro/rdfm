@@ -243,6 +243,8 @@ def process_werkzeug(db, process_config: ProcessConfig, local_package_dir, reque
         env.update({"JWT_SECRET": request.getfixturevalue("get_rdfm_jwt_secret"),  # Make it the same as in the .sif file
                     "RDFM_DEV_BOOTSTRAP_SERVERS": request.getfixturevalue("dev_endpoint"),
                     "RDFM_MGMT_BOOTSTRAP_SERVERS": request.getfixturevalue("mgmt_endpoint")})
+    if process_config.no_new_auth_requests:
+        args.append("--no-new-auth-requests")
 
     print("Starting server..")
     process = subprocess.Popen(
@@ -282,6 +284,8 @@ def process_gunicorn(db, process_config: ProcessConfig, local_package_dir, reque
         cfg_env["RDFM_DEBUG_MODE"] = "1"
     if process_config.enable_pubsub:
         cfg_env["RDFM_ENABLE_KAFKA_INTEGRATION"] = "1"
+    if process_config.no_new_auth_requests:
+        cfg_env["RDFM_DISABLE_NEW_AUTH_REQUESTS"] = "1"
 
     print("Starting server..")
     process = subprocess.Popen(

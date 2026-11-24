@@ -9,12 +9,17 @@ from typing import Any, Optional
 from Crypto.PublicKey import RSA
 from Crypto.Hash import SHA256
 from Crypto.Signature.pkcs1_15 import PKCS115_SigScheme
-from common import UPDATES_ENDPOINT, SimpleDevice, ProcessConfig, GROUPS_ENDPOINT
+from common import UPDATES_ENDPOINT, SimpleDevice, ProcessConfig, GROUPS_ENDPOINT, make_signature
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from datetime import datetime
+from models.device import Device
 
 
 SERVER = "http://127.0.0.1:5000/"
 AUTH = f"{SERVER}/api/v1/auth/device"
 DUMMY_DEVICE_ID = 1
+DUMMY_DEVICE_KEYPAIR = RSA.generate(bits=2048)
 
 METADATA = {
     "rdfm.software.version": "v0",
@@ -24,8 +29,11 @@ METADATA = {
 TEST_METADATA_CACHING_KEY="rdfm.software.version"
 TEST_METADATA_CACHING_EXPECTED_VALUE="this_was_modified"
 
-
-test_device = SimpleDevice(METADATA)
+@pytest.fixture
+def dummy_device():
+    """ Regenerate request every time it is needed to keep its timestamp fresh
+    """
+    return SimpleDevice(METADATA, DUMMY_DEVICE_KEYPAIR)
 
 
 @pytest.fixture
@@ -45,14 +53,14 @@ def list_devices():
 
 
 @pytest.fixture
-def submit_authorization():
+def submit_authorization(dummy_device):
     """ Submit a valid authentication request to the server
     """
     response = requests.post(AUTH,
-                             data=test_device.request_bytes,
+                             data=dummy_device.request_bytes,
                              headers={
                                  "Content-Type": "application/json",
-                                 "X-RDFM-Device-Signature": test_device.signature,
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
                              })
     return response
 
@@ -81,16 +89,16 @@ def device_token_auth_header(submit_authorization, auth_headers_fmt):
 
 
 @pytest.fixture
-def submit_authorization_with_modified_version():
+def submit_authorization_with_modified_version(dummy_device):
     """ Submit a valid authentication request to the server, but modify one of the
         metadata fields to simulate an update.
 
     This is meant to be used in conjunction with `submit_authorization` to test
     server metadata caching.
     """
-    new_metadata = test_device.metadata.copy()
+    new_metadata = dummy_device.metadata.copy()
     new_metadata[TEST_METADATA_CACHING_KEY] = TEST_METADATA_CACHING_EXPECTED_VALUE
-    modified_device = SimpleDevice(new_metadata, test_device.key_pair)
+    modified_device = SimpleDevice(new_metadata, dummy_device.key_pair)
     response = requests.post(AUTH,
                              data=modified_device.request_bytes,
                              headers={
@@ -101,34 +109,34 @@ def submit_authorization_with_modified_version():
 
 
 @pytest.fixture
-def approve_device():
+def approve_device(dummy_device):
     """ Approve the device's registration request
     """
     response = requests.post(f"{SERVER}/api/v1/auth/register",
                              json={
-                                 "public_key": test_device.request["public_key"],
+                                 "public_key": dummy_device.request["public_key"],
                                  "mac_address": METADATA["rdfm.hardware.macaddr"]
                              })
     return response
 
 
 @pytest.fixture
-def submit_and_approve():
+def submit_and_approve(dummy_device):
     """ Submit a valid authentication request to the server, and then approve
         the registration request
     """
     response = requests.post(AUTH,
-                             data=test_device.request_bytes,
+                             data=dummy_device.request_bytes,
                              headers={
                                  "Content-Type": "application/json",
-                                 "X-RDFM-Device-Signature": test_device.signature,
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
                              })
     # Device sends it's first authentication request, so a registration is created
     assert response.status_code == 401, "the server should validate the signature and return an unauthorized status"
 
     response = requests.post(f"{SERVER}/api/v1/auth/register",
                              json={
-                                 "public_key": test_device.request["public_key"],
+                                 "public_key": dummy_device.request["public_key"],
                                  "mac_address": METADATA["rdfm.hardware.macaddr"]
                              })
     # Approve the device registration next
@@ -152,7 +160,7 @@ def change_registered_device_key(submit_and_approve):
 
 
 @pytest.fixture
-def make_dummy_authenticated_request(device_token_auth_header):
+def make_dummy_authenticated_request(device_token_auth_header, dummy_device):
     """ Make a dummy authenticated request to a device API endpoint.
 
     Used for testing the "Last accessed" timestamp available in the device API.
@@ -163,17 +171,17 @@ def make_dummy_authenticated_request(device_token_auth_header):
 
     # We don't care about the result, the timestamp should be updated
     # on any usage of the token.
-    response = requests.post(UPDATES_ENDPOINT, json=test_device.metadata,
+    response = requests.post(UPDATES_ENDPOINT, json=dummy_device.metadata,
                              headers=device_token_auth_header)
     assert response.status_code != 401, "the request should have been authenticated"
 
 
-def test_signature_missing(setup_server):
+def test_signature_missing(setup_server, dummy_device):
     """ This tests whether the server requires the device signature header
         to be present in the request.
     """
     response = requests.post(AUTH,
-                             data=test_device.request_bytes,
+                             data=dummy_device.request_bytes,
                              headers={
                                  "Content-Type": "application/json",
                              })
@@ -187,58 +195,106 @@ def test_valid_signature(setup_server, submit_authorization):
     assert submit_authorization.status_code == 401, "the server should validate the signature and return an unauthorized status"
 
 
-def test_invalid_signature(setup_server):
+def test_invalid_signature(setup_server, dummy_device):
     """ This tests whether the signature is properly rejected when it's
         been corrupted/tampered with.
     """
     response = requests.post(AUTH,
-                             data=test_device.request_bytes,
+                             data=dummy_device.request_bytes,
                              headers={
                                  "Content-Type": "application/json",
                                  # Mutate the contents of the signature a bit by skipping the first byte
-                                 "X-RDFM-Device-Signature": base64.b64encode(base64.b64decode(test_device.signature)[1:]),
+                                 "X-RDFM-Device-Signature": base64.b64encode(base64.b64decode(dummy_device.signature)[1:]),
                              })
     assert response.status_code == 400, "signature validation should fail after manipulating the signature"
 
 
-def test_invalid_pubkey(setup_server):
+@pytest.mark.parametrize("process_config", [ProcessConfig(no_new_auth_requests=True)])
+def test_disabled_auth_requests(setup_server, submit_authorization):
+    """ This tests whether the server rejects new authentication requests
+        if the option to do so is set.
+    """
+    assert submit_authorization.status_code == 403, "the server should reject the request since auth requests are disabled"
+
+
+@pytest.mark.parametrize("process_config", [ProcessConfig(no_new_auth_requests=True, insert_mocks=False)])
+def test_disabled_auth_requests_renewal(alembic_engine, setup_server, dummy_device):
+    """ This tests whether a device once registered is able to be authorized again.
+    """
+    with Session(alembic_engine) as session:
+        device = Device(
+            name="SimpleDevice",
+            mac_address=METADATA["rdfm.hardware.macaddr"],
+            capabilities=json.dumps({}),
+            device_metadata=json.dumps(METADATA),
+            public_key=dummy_device.request["public_key"],
+        )
+        session.add(device)
+        session.commit()
+    response = requests.post(AUTH,
+                             data=dummy_device.request_bytes,
+                             headers={
+                                 "Content-Type": "application/json",
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
+                             })
+    assert response.status_code == 200, "the server should always accept an auth request for a known device"
+
+
+@pytest.mark.parametrize("timestamp_error", [3600, -3600])
+def test_stale_timestamp(setup_server, dummy_device, timestamp_error):
+    """ This tests whether the server rejects requests with old timestamps.
+    """
+    modified_request = dummy_device.request.copy()
+    modified_request["timestamp"] += timestamp_error
+    modified_request_bytes = json.dumps(modified_request).encode("utf-8")
+    new_signature = make_signature(dummy_device.key_pair, modified_request_bytes)
+    response = requests.post(AUTH,
+                             data=modified_request_bytes,
+                             headers={
+                                 "Content-Type": "application/json",
+                                 "X-RDFM-Device-Signature": new_signature,
+                             })
+    assert response.status_code == 400, "the server should reject stale or future timestamps"
+
+
+def test_invalid_pubkey(setup_server, dummy_device):
     """ This tests whether the server rejects a request with an invalid
         public key.
     """
-    modified_payload = test_device.request.copy()
+    modified_payload = dummy_device.request.copy()
     modified_payload["public_key"] = "this is an invalid key"
     response = requests.post(AUTH,
                              json=modified_payload,
                              headers={
-                                 "X-RDFM-Device-Signature": test_device.signature,
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
                              })
     assert response.status_code == 400, "server should reject a request with an invalid public key"
 
 
-def test_different_pubkey(setup_server):
+def test_different_pubkey(setup_server, dummy_device):
     """ This tests whether the server rejects a request containing a different
         public key than the one that was used to create the signature.
     """
     key_pair = RSA.generate(2048)
     public_key = key_pair.public_key().export_key("PEM").decode("utf-8")
 
-    modified_payload = test_device.request.copy()
+    modified_payload = dummy_device.request.copy()
     modified_payload["public_key"] = public_key
     response = requests.post(AUTH,
                              json=modified_payload,
                              headers={
-                                 "X-RDFM-Device-Signature": test_device.signature,
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
                              })
     assert response.status_code == 400, "server should reject the request with a different public key as the signature is invalid"
 
 
 @pytest.mark.parametrize("process_config", [ProcessConfig(insert_mocks=False)])
-def test_key_change(setup_server, submit_and_approve, change_registered_device_key, list_devices, list_registrations):
+def test_key_change(setup_server, submit_and_approve, change_registered_device_key, list_devices, list_registrations, dummy_device):
     """ This tests the scenario in which a device changes it's key.
     """
     new_device, response = change_registered_device_key
     assert response.status_code == 401, "server should reject the new authentication request, as the device's key has changed"
-    assert list_devices[0]["public_key"] == test_device.request["public_key"], "the device's authorized public key remains unchanged"
+    assert list_devices[0]["public_key"] == dummy_device.request["public_key"], "the device's authorized public key remains unchanged"
     assert list_registrations[0]["public_key"] == new_device.request["public_key"], "a new registration request should appear containing the new public key"
 
 
@@ -248,13 +304,13 @@ def test_registrations_list_empty(setup_server, list_registrations):
     assert len(list_registrations) == 0, "registration list should be empty as no requests for authorization have been made"
 
 
-def test_registrations_list_after_auth(setup_server, submit_authorization, list_registrations):
+def test_registrations_list_after_auth(setup_server, submit_authorization, list_registrations, dummy_device):
     """ This tests whether a new device has appeared on the registration list
         after successfully submitting it's authorization payload, but before being approved.
     """
     assert submit_authorization.status_code == 401, "the server should validate the signature and return an unauthorized status"
     assert len(list_registrations) > 0, "registrations list should now have an entry for the new device"
-    assert list_registrations[0]["public_key"] == test_device.request["public_key"], "registration entry should contain the public key used in the authentication payload"
+    assert list_registrations[0]["public_key"] == dummy_device.request["public_key"], "registration entry should contain the public key used in the authentication payload"
 
 
 def test_registrations_approve_device(setup_server, submit_and_approve, list_registrations):
@@ -403,7 +459,7 @@ def test_remove_device_in_group(setup_server, submit_and_approve):
     c = len(list(filter(lambda dev: dev["id"] == DUMMY_DEVICE_ID, response.json())))
     assert c == 0, "the device should have been removed"
 
-def test_auth_after_device_removal(setup_server, submit_and_approve):
+def test_auth_after_device_removal(setup_server, submit_and_approve, dummy_device):
     response = requests.delete(f"{SERVER}/api/v1/devices/{DUMMY_DEVICE_ID}")
     assert response.status_code == 200, "removing the device should return success code"
 
@@ -414,10 +470,10 @@ def test_auth_after_device_removal(setup_server, submit_and_approve):
     assert c == 0, "the device should have been removed"
 
     response = requests.post(AUTH,
-                             data=test_device.request_bytes,
+                             data=dummy_device.request_bytes,
                              headers={
                                  "Content-Type": "application/json",
-                                 "X-RDFM-Device-Signature": test_device.signature,
+                                 "X-RDFM-Device-Signature": dummy_device.signature,
                              })
 
     assert response.status_code == 401 , "device should not be authorized"

@@ -11,7 +11,7 @@ from time import sleep
 from pathlib import Path
 from hashlib import sha256
 from pickle import dump, load
-from datetime import datetime
+from datetime import datetime, UTC
 from tempfile import TemporaryDirectory
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives.asymmetric.rsa import generate_private_key
@@ -74,7 +74,7 @@ class MockedDevice:
             if token
             else {}
         )
-        dt = datetime.utcnow()
+        dt = datetime.now(UTC)
         response = requests.post(
             url,
             json=data,
@@ -83,7 +83,7 @@ class MockedDevice:
                 **auth_header,
             },
         )
-        dtn = datetime.utcnow()
+        dtn = datetime.now(UTC)
         print(
             dtn.isoformat(),
             self.mac_addr,
@@ -135,7 +135,7 @@ class MockedDevice:
                     "rdfm.hardware.macaddr": self.mac_addr,
                 },
                 "public_key": self.public_key,
-                "timestamp": int(datetime.utcnow().timestamp()),
+                "timestamp": int(datetime.now(UTC).timestamp()),
             },
         )
         if response:
@@ -147,7 +147,7 @@ class MockedDevice:
         return False
 
     def register(self, session):
-        """Creates asyncronus registration request."""
+        """Creates asynchronous registration request."""
         return session.post(
             f"{AUTH_ENDPOINT}/register",
             json={
@@ -180,9 +180,9 @@ class MockedDevice:
         checks if hash equals `package_sha` and updates device's version.
         """
         with TemporaryDirectory() as tmp:
-            dt = datetime.utcnow()
+            dt = datetime.now(UTC)
             os.system(f"cd {tmp} && wget {package_url} > /dev/null 2> /dev/null")
-            dtn = datetime.utcnow()
+            dtn = datetime.now(UTC)
             files = list(Path(tmp).glob("*"))
             with open(files[0], "rb") as package:
                 sha = sha256(package.read())

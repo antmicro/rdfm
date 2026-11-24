@@ -62,6 +62,7 @@ class ProcessConfig():
     no_api_auth: bool = True
     debug: bool = True
     enable_pubsub: bool = False
+    no_new_auth_requests: bool = False
     # Environment variables to set when starting the server process.
     env: dict[str, str] = field(default_factory=lambda: {})
 
