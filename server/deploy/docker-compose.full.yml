@@ -87,14 +87,10 @@ services:
       - rdfm
     volumes:
       - rustfs-storage:/data
-      - rustfs-logs:/var/log/rustfs/
-      - ${PWD}/server/deploy/certs/CA.crt:${RUSTFS_TLS_PATH}/CA.crt:ro
-      - ${PWD}/server/deploy/certs/RUSTFS.crt:${RUSTFS_TLS_PATH}/rustfs_cert.pem:ro
-      - ${PWD}/server/deploy/certs/RUSTFS.key:${RUSTFS_TLS_PATH}/rustfs_key.pem:ro
+      - rustfs-logs:${RUSTFS_OBS_LOG_DIRECTORY}
     environment:
-      - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY}
-      - RUSTFS_SECRET_KEY=${RUSTFS_SECRET_KEY}
-      - RUSTFS_TLS_PATH=${RUSTFS_TLS_PATH}
+      - RUSTFS_ACCESS_KEY=${RDFM_S3_ACCESS_KEY_ID}
+      - RUSTFS_SECRET_KEY=${RDFM_S3_ACCESS_SECRET_KEY}
       - RUSTFS_ADDRESS=${RUSTFS_ADDRESS}
       - RUSTFS_CONSOLE_ADDRESS=${RUSTFS_CONSOLE_ADDRESS}
       - RUSTFS_CONSOLE_ENABLE=${RUSTFS_CONSOLE_ENABLE}
@@ -114,11 +110,9 @@ services:
     entrypoint: >
       /bin/sh -c "
         set -e
-        /usr/bin/rc alias set rdfm-rustfs ${RDFM_S3_URL} ${RDFM_S3_ACCESS_KEY_ID} ${RDFM_S3_ACCESS_SECRET_KEY} --ca-bundle /certs/CA.crt;
+        /usr/bin/rc alias set rdfm-rustfs ${RDFM_S3_URL} ${RDFM_S3_ACCESS_KEY_ID} ${RDFM_S3_ACCESS_SECRET_KEY};
         /usr/bin/rc bucket create rdfm-rustfs/${RDFM_S3_BUCKET} --ignore-existing;
       "
-    volumes:
-      - ${PWD}/server/deploy/certs/CA.crt:/certs/CA.crt:ro
 
 volumes:
   keycloak:
