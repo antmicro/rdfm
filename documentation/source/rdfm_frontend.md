@@ -79,14 +79,17 @@ Below there is a description of all available variables.
 If the server has the Kafka integration enabled, the *Telemetry* tab of a device page shows the telemetry produced by the device (see the telemetry configuration of the [RDFM Linux device client](./rdfm_linux_device_client.md)).
 Records are read through the `/api/v1/pubsub/device/<mac_address>/records` server endpoint and polled for new ones while the tab is open.
 
-Values are charted for the selected record key (logger name) when the entries are recognized:
+Select one or more record keys (logger names) to chart their values.
+The charts of the selected keys share the time axis: zooming, panning and hovering one of them applies to all of them, which makes it easy to compare related values.
+They can be shown one or two per row, and the selection is remembered by the browser.
+Values are charted when the entries are recognized:
 
 * the CSV output of the default RDFM loggers (`tools/loggers`), charted as usage percentages,
 * plain numbers,
 * JSON documents, with every numeric field as a separate series (fields with constant values start hidden).
 
-For other formats, values can be extracted with a regular expression with a capture group, e.g. `"usr":([0-9.]+)`.
-The latest raw entries are listed below the chart.
+For other formats, values can be extracted with a regular expression with a capture group, e.g. `"usr":([0-9.]+)` (*Regex* in the chart header).
+The latest raw entries of the selected keys are listed below the charts.
 
 To work on this feature without a device, use the telemetry development setup described in `server/deploy/telemetry-dev/README.md`, which includes a fake device producing telemetry.
 

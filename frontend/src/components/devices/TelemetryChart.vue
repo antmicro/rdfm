@@ -9,11 +9,15 @@ Line chart of telemetry series, built with d3fc in the style of the
 Zephelin trace viewer plots (https://github.com/antmicro/zephelin-trace-viewer):
 a black plot area with gray axes, scroll to zoom and drag to pan the time
 axis, and an annotation with the values at the hovered time.
+
+Several charts can share the time axis: the parent passes the same `xExtent`
+and binds `xView` (zoom) and `hoverTime` (hovered time) with v-model, so that
+zooming, panning and hovering one of them applies to all.
 -->
 
 <template>
     <div class="telemetry-chart">
-        <div class="chart" ref="container"></div>
+        <div class="chart" ref="container" :style="{ height: `${height}px` }"></div>
         <div class="chart-footer">
             <div class="legend" v-if="series.length > 1">
                 <button
@@ -41,10 +45,6 @@ axis, and an annotation with the values at the hovered time.
     --plot-axis-color: #797979;
     --plot-annotation-color: #97979b;
     --plot-background: #000000;
-
-    .chart {
-        height: 320px;
-    }
 
     d3fc-group {
         d3fc-svg.x-axis,
@@ -249,8 +249,20 @@ export default defineComponent({
         yLabel: { type: String, default: 'Value' },
         /** Fixed Y axis domain, e.g. [0, 100] for percentages */
         yDomain: { type: Array as unknown as PropType<[number, number] | null>, default: null },
+        /** Height of the chart in pixels */
+        height: { type: Number, default: 320 },
+        /**
+         * Time range (UNIX millis) shown when not zoomed and the zoom is
+         * limited to, instead of the range of the samples; to align charts
+         */
+        xExtent: { type: Array as unknown as PropType<[number, number] | null>, default: null },
+        /** Zoomed time range (UNIX millis), null when not zoomed (v-model) */
+        xView: { type: Array as unknown as PropType<[number, number] | null>, default: null },
+        /** Hovered time (UNIX millis), null when not hovered (v-model) */
+        hoverTime: { type: Number as PropType<number | null>, default: null },
     },
-    setup(props) {
+    emits: ['update:xView', 'update:hoverTime'],
+    setup(props, { emit }) {
         const container = ref<HTMLDivElement | null>(null);
         const hiddenNames = ref(new Set<string>(props.hidden));
         const zoomed = ref(false);
@@ -263,11 +275,19 @@ export default defineComponent({
         const yScale = d3.scaleLinear();
 
         let points: Point[][] = [];
-        let hoverIndex: number | null = null;
+        let hoverTime: number | null = props.hoverTime;
+        /** Typical interval between samples, seconds */
+        let sampleInterval = 0;
+        /** Whether a zoom or pan gesture is in progress in this chart */
+        let gesture = false;
         let chart: any = null;
         let plotArea: (Element & { __zoom?: d3.ZoomTransform }) | null = null;
 
         const dataExtent = (): [Date, Date] => {
+            if (props.xExtent) {
+                const [e0, e1] = props.xExtent;
+                return [new Date(e0), new Date(e1 > e0 ? e1 : e0 + 1000)];
+            }
             const t = props.times;
             if (t.length == 0) return [new Date(0), new Date(1000)];
             // A single sample still needs a non-empty domain
@@ -329,7 +349,27 @@ export default defineComponent({
             };
         };
 
+        /**
+         * Index of the sample shown for the hovered time: the nearest one,
+         * unless it is far from that time (when another chart is hovered)
+         */
+        const hoverIndexFor = (ms: number | null) => {
+            if (ms === null || props.times.length == 0) return null;
+            const t = ms / 1000;
+            const i = d3.bisectLeft(props.times, t);
+            const nearest =
+                i == 0
+                    ? 0
+                    : i >= props.times.length || t - props.times[i - 1] < props.times[i] - t
+                      ? i - 1
+                      : i;
+            const [d0, d1] = xScale.domain().map(Number);
+            const tolerance = Math.max(((d1 - d0) / 1000) * 0.015, 2 * sampleInterval);
+            return Math.abs(props.times[nearest] - t) <= tolerance ? nearest : null;
+        };
+
         const chartData = (): ChartData => {
+            const hoverIndex = hoverIndexFor(hoverTime);
             if (hoverIndex !== null) syncRanges();
             const ann = hoverIndex !== null ? annotationFor(hoverIndex) : null;
             const t = hoverIndex !== null ? props.times[hoverIndex] * 1000 : 0;
@@ -374,8 +414,36 @@ export default defineComponent({
             return t - props.times[i - 1] < props.times[i] - t ? i - 1 : i;
         };
 
+        const setHover = (ms: number | null) => {
+            if (ms === hoverTime) return;
+            hoverTime = ms;
+            emit('update:hoverTime', ms);
+            redraw();
+        };
+
+        /** Shows the given time range, or the whole extent if null */
+        const applyView = (view: [number, number] | null) => {
+            const [min, max] = dataExtent();
+            if (view) {
+                const span = Math.min(view[1] - view[0], max.getTime() - min.getTime());
+                let [d0, d1] = [view[0], view[0] + span];
+                if (d0 < min.getTime()) [d0, d1] = [min.getTime(), min.getTime() + span];
+                if (d1 > max.getTime()) [d0, d1] = [max.getTime() - span, max.getTime()];
+                xScale.domain([new Date(d0), new Date(d1)]);
+                zoomed.value = d0 > min.getTime() || d1 < max.getTime();
+            } else {
+                xScale.domain([min, max]);
+                zoomed.value = false;
+            }
+            xScaleBase.domain(xScale.domain());
+            if (plotArea) plotArea.__zoom = d3.zoomIdentity;
+        };
+
         const zoom = d3
             .zoom<Element, unknown>()
+            .on('start', () => {
+                gesture = true;
+            })
             .on('zoom', (event: d3.D3ZoomEvent<Element, unknown>) => {
                 const [min, max] = dataExtent();
                 syncRanges();
@@ -386,19 +454,19 @@ export default defineComponent({
                 if (d1 > max) [d0, d1] = [new Date(max.getTime() - span), max];
                 xScale.domain([d0, d1]);
                 zoomed.value = d0 > min || d1 < max;
+                emit('update:xView', zoomed.value ? [d0.getTime(), d1.getTime()] : null);
                 redraw();
             })
             .on('end', () => {
+                gesture = false;
                 // Make further zooming relative to the current view
                 xScaleBase.domain(xScale.domain());
                 if (plotArea) plotArea.__zoom = d3.zoomIdentity;
             });
 
         const resetZoom = () => {
-            zoomed.value = false;
-            xScale.domain(dataExtent());
-            xScaleBase.domain(xScale.domain());
-            if (plotArea) plotArea.__zoom = d3.zoomIdentity;
+            applyView(null);
+            emit('update:xView', null);
             redraw();
         };
 
@@ -433,9 +501,7 @@ export default defineComponent({
 
             const pointer = fc.pointer().on('point', ([coord]: { x: number; y: number }[]) => {
                 const index = coord ? nearestIndex(coord.x) : null;
-                if (index === hoverIndex) return;
-                hoverIndex = index;
-                redraw();
+                setHover(index === null ? null : props.times[index] * 1000);
             });
 
             chart = fc
@@ -472,10 +538,7 @@ export default defineComponent({
                         .on('dblclick.zoom', null)
                         .on('dblclick', resetZoom)
                         .call(pointer)
-                        .on('mouseleave', () => {
-                            hoverIndex = null;
-                            redraw();
-                        });
+                        .on('mouseleave', () => setHover(null));
                 });
 
             if (container.value) d3.select(container.value).selectAll('*').remove();
@@ -490,17 +553,15 @@ export default defineComponent({
                 s.values.flatMap((v, i) => (v === null ? [] : [{ t: props.times[i] * 1000, v }])),
             );
             const key = props.series.map((s) => s.name).join('\u0000');
+            const intervals = props.times.slice(1).map((t, i) => t - props.times[i]);
+            sampleInterval = intervals.length ? (d3.median(intervals) ?? 0) : 0;
             if (key != seriesKey) {
                 seriesKey = key;
                 hiddenNames.value = new Set(props.hidden);
-                zoomed.value = false;
-                hoverIndex = null;
                 createChart();
-            }
-            if (hoverIndex !== null && hoverIndex >= props.times.length) hoverIndex = null;
-            if (!zoomed.value) {
-                xScale.domain(dataExtent());
-                xScaleBase.domain(xScale.domain());
+                applyView(props.xView);
+            } else if (!zoomed.value) {
+                applyView(null);
             }
             updateYDomain();
             redraw();
@@ -526,7 +587,24 @@ export default defineComponent({
             chart = null;
         });
 
-        watch(() => [props.times, props.series, props.yDomain], update);
+        watch(() => [props.times, props.series, props.yDomain, props.xExtent], update);
+        watch(
+            () => props.xView,
+            (view) => {
+                // The chart being zoomed already shows the view it reported
+                if (gesture) return;
+                applyView(view);
+                redraw();
+            },
+        );
+        watch(
+            () => props.hoverTime,
+            (ms) => {
+                if (ms === hoverTime) return;
+                hoverTime = ms;
+                redraw();
+            },
+        );
 
         return { container, hiddenNames, zoomed, colorOf, toggleSeries, resetZoom };
     },
