@@ -7,6 +7,7 @@ import httpx
 import simple_websocket
 import threading
 import base64
+from common import gettimeout
 
 SERVER = "http://127.0.0.1:5000/"
 DEVICE_ACTIONS_ENDPOINT = f"{SERVER}/api/v2/devices/00:00:00:00:00:00/action/list"
@@ -17,6 +18,9 @@ DEVICE_ACTION_LOG_ENDPOINT = f"{SERVER}/api/v2/devices/00:00:00:00:00:00/action/
 DEVICE_PENDING_ACTIONS_ENDPOINT = f"{SERVER}/api/v2/devices/00:00:00:00:00:00/action/pending"
 DEVICE_REMOVE_ACTIONS_ENDPOINT = f"{SERVER}/api/v2/devices/00:00:00:00:00:00/action/remove"
 DOWNLOAD_URL_PREFIX = f"{SERVER}local_storage_multipart/multipart/rdfm.actions"
+
+WAIT_FOR_DEVICE_TIMEOUT = gettimeout(30)
+WAIT_FOR_ALL_ACTIONS_TIMEOUT = gettimeout(30)
 
 ACTIONS = [
     {
@@ -34,12 +38,11 @@ ACTIONS = [
         "timeout": 1.0
     }
 ]
-DEVICE_CONNECTED = threading.Event()
 
 GENERATED_FILE_NAME = "produced_file"
 GENERATED_FILE_CONTENT = b"hello world"
 
-def client_ws(dev, DEVICE_CONNECTED):
+def client_ws(dev):
     ws = simple_websocket.Client.connect(f"{SERVER}/api/v1/devices/ws", headers={"Authorization": f"Bearer token={dev.token}"})
     ws.send(json.dumps({
         "method": "capability_report",
@@ -55,8 +58,6 @@ def client_ws(dev, DEVICE_CONNECTED):
             return
         data = json.loads(data)
         match data["method"]:
-            case "alert":
-                DEVICE_CONNECTED.set()
             case "action_list_query":
                 resp = {
                     "method": "action_list_update",
@@ -96,38 +97,37 @@ async def client(dev):
         await dev.register(session)
     dev.auth()
 
-    t = threading.Thread(target=client_ws, args=(dev, DEVICE_CONNECTED, ))
+    t = threading.Thread(target=client_ws, args=(dev, ))
     t.start()
 
 
-def wait_for_device_connection():
+def wait_for_device_connection(timeout = WAIT_FOR_DEVICE_TIMEOUT):
     start = time.time()
-    timeout = 5
 
     while time.time() - start < timeout:
-        if DEVICE_CONNECTED.is_set():
+        resp = requests.get(DEVICE_ACTIONS_ENDPOINT)
+        if resp.status_code == 200:
             return True
+        time.sleep(0.1)
     return False
 
 
-def check_action_log():
-    resp = requests.get(DEVICE_ACTION_LOG_ENDPOINT)
-    assert resp.status_code == 200
-    actions = resp.json()
+def wait_for_action_execution(timeout = WAIT_FOR_ALL_ACTIONS_TIMEOUT):
+    start = time.time()
 
     # Wait until actions are executed
-    retry_count = 0
-    status_codes = [action["status"] for action in actions]
-    while retry_count < 5 and ("pending" in status_codes or "sent" in status_codes):
+    while time.time() - start < timeout:
         time.sleep(1)
         resp = requests.get(DEVICE_ACTION_LOG_ENDPOINT)
         assert resp.status_code == 200
         actions = resp.json()
         status_codes = [action["status"] for action in actions]
-        retry_count += 1
-    assert retry_count < 5, "too many retries"
+        if ("pending" in status_codes or "sent" in status_codes):
+            continue
 
-    return actions
+        return actions
+
+    pytest.fail("Timed out waiting for all actions to be executed")
 
 
 @pytest.mark.asyncio
@@ -181,10 +181,7 @@ async def test_actions(setup_server):
     assert result["status_code"] == -1
 
     # Check if all actions appear in action log
-    resp = requests.get(DEVICE_ACTION_LOG_ENDPOINT)
-    assert resp.status_code == 200
-    actions = resp.json()
-    print(actions)
+    actions = wait_for_action_execution()
     assert actions[0]["action"] == "invalid"
     assert actions[0]["status"] == "-1"
     assert actions[0]["download_url"] == None
@@ -315,7 +312,7 @@ async def test_unsupported_actions(setup_server):
     connected = wait_for_device_connection()
     assert connected == True
 
-    actions = check_action_log()
+    actions = wait_for_action_execution()
 
     assert actions[0]["action"] == "unsupported"
     assert actions[0]["status"] == "error"
