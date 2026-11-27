@@ -9,9 +9,11 @@ import threading
 import time
 import json
 import random
+from common import gettimeout
 
 
 SERVER = "http://127.0.0.1:5000/"
+MOCK_DEVICE_SERVER_CONNECT_TIMEOUT = gettimeout(10.0)
 
 def download_endpoint(device_id):
     return f"/api/v2/devices/{device_id}/fs/file"
@@ -90,7 +92,7 @@ async def test_file_download(setup_server):
     dev = MockedDevice("00:00:00:00:00:00", "v0", "dummy")
     await client(dev)
 
-    time.sleep(1) # otherwise the first request might be sent too fast
+    time.sleep(MOCK_DEVICE_SERVER_CONNECT_TIMEOUT) # otherwise the first request might be sent too fast
 
     for file, content in FILES.items():
         resp = requests.post(
@@ -128,7 +130,7 @@ async def test_non_existing_file_download(setup_server):
     dev = MockedDevice("00:00:00:00:00:00", "v0", "dummy")
     await client(dev)
 
-    time.sleep(1) # otherwise the first request might be sent too fast
+    time.sleep(MOCK_DEVICE_SERVER_CONNECT_TIMEOUT) # otherwise the first request might be sent too fast
 
     resp = requests.post(
         f"{SERVER}/{download_endpoint(1)}",
