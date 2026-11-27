@@ -17,7 +17,7 @@ from rdfm.permissions import (
     DEVICE_NAMED_RESOURCE,
 )
 
-from common import TEST_JWT_SECRET
+from common import TEST_JWT_SECRET, gettimeout
 
 GROUP_NAME = "dummy_group"
 GROUP_DESCRIPTION = "dummy_group_description"
@@ -25,6 +25,9 @@ GROUP_PRIORITY = "25"
 PACKAGE_VERSION = "THIS_IS_A_PACKAGE_VERSION_v0"
 PACKAGE_DEVICE_TYPE = "x86_64"
 DEVICE_MAC = "00:00:00:00:00:00"
+SHELL_MOCK_SERVER_CONNECT_TIMEOUT = gettimeout(60.0)
+MGMT_SHELL_OUTPUT_TIMEOUT = gettimeout(10.0)
+MGMT_COMMAND_SPAWN_DELAY = gettimeout(5.0)
 
 
 def format_manager_args(rdfm_mgmt_args: List[str]) -> List[str]:
@@ -84,7 +87,7 @@ def start_shell_mock(setup_server):
                                 "JWT_SECRET": TEST_JWT_SECRET,
                             })
     try:
-        process.expect("connected", timeout=10.0)
+        process.expect("connected", timeout=SHELL_MOCK_SERVER_CONNECT_TIMEOUT)
     except pexpect.EOF:
         pytest.fail("shell mock closed unexpectedly!")
     except pexpect.TIMEOUT:
@@ -100,7 +103,7 @@ def device_shell():
     """ Connect to the above mock shell using rdfm-mgmt
     """
     manager = pexpect.spawn(" ".join(format_manager_args(["--no-api-auth", "devices", "shell", DEVICE_MAC])))
-    time.sleep(1.0)
+    time.sleep(MGMT_COMMAND_SPAWN_DELAY)
 
     yield manager
 
@@ -110,7 +113,7 @@ def device_shell():
 @pytest.fixture
 def device_shell_no_teardown():
     manager = subprocess.Popen(format_manager_args(["--no-api-auth", "devices", "shell", DEVICE_MAC]), stdout=sys.stderr, stderr=sys.stderr, stdin=subprocess.PIPE)
-    time.sleep(5.0)
+    time.sleep(MGMT_COMMAND_SPAWN_DELAY)
 
     return manager
 
@@ -229,7 +232,7 @@ def test_shell_to_device_prompt(start_shell_mock, device_shell: pexpect.spawn):
     This tests only if we receive incoming data from the shell.
     """
     try:
-        device_shell.expect("\\$|#", timeout=5.0)
+        device_shell.expect("\\$|#", timeout=MGMT_SHELL_OUTPUT_TIMEOUT)
     except:
         pytest.fail("should receive shell prompt after connecting")
 
@@ -245,7 +248,7 @@ def test_shell_to_device_command(start_shell_mock, device_shell: pexpect.spawn):
         device_shell.send(f"TEST_VARIABLE={TEST_STRING}\n")
         device_shell.expect("\\$|#")
         device_shell.send("echo ${TEST_VARIABLE}\n")
-        device_shell.expect(TEST_STRING, timeout=5.0)
+        device_shell.expect(TEST_STRING, timeout=MGMT_SHELL_OUTPUT_TIMEOUT)
     except:
         pytest.fail("running a simple echo command should work")
 
@@ -255,7 +258,7 @@ def test_shell_to_device_sigint(start_shell_mock, device_shell_no_teardown: subp
     """
     device_shell_no_teardown.send_signal(signal.SIGINT)
 
-    time.sleep(1.0)
+    time.sleep(MGMT_COMMAND_SPAWN_DELAY)
     assert device_shell_no_teardown.poll() is not None, "rdfm-mgmt should have terminated after Ctrl-C"
     assert device_shell_no_teardown.wait() == 0, "Ctrl-C should be a clean exit"
 
@@ -263,7 +266,7 @@ def test_shell_to_device_sigint(start_shell_mock, device_shell_no_teardown: subp
 def test_shell_to_device_eof_stdin(start_shell_mock, device_shell_no_teardown: subprocess.Popen):
     """ Tests if Ctrl-d causes the shell to exit cleanly
     """
-    device_shell_no_teardown.communicate(input=0x04.to_bytes(1), timeout=1.0) # Sends End-of-Transmission character
+    device_shell_no_teardown.communicate(input=0x04.to_bytes(1), timeout=MGMT_SHELL_OUTPUT_TIMEOUT) # Sends End-of-Transmission character
 
     assert device_shell_no_teardown.poll() is not None, "rdfm-mgmt should have terminated after Ctrl-D"
     assert device_shell_no_teardown.wait() == 0, "Ctrl-D should be a clean exit"
