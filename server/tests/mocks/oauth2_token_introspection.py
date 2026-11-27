@@ -43,6 +43,7 @@ MOCKS_PORT = 9999
 MOCKS_BASE_URL = f"http://127.0.0.1:{MOCKS_PORT}/"
 MOCKS_INTROSPECT_PATH = '/token/introspect'
 MOCKS_CONFIG_PATH = '/.configure-mock'
+WAIT_FOR_MOCK_TIMEOUT = 30
 app = flask.Flask("test-oauth2-mock")
 data = MockConfig()
 
@@ -85,6 +86,18 @@ def configure_mock():
     data = MockConfig.deserialize(request.data)
     return {}, 200
 
+def wait_for_mock(timeout = WAIT_FOR_MOCK_TIMEOUT):
+    start = time.time()
+    while time.time() - start < timeout:
+        try:
+            resp = requests.get(f"{MOCKS_BASE_URL}{MOCKS_INTROSPECT_PATH}")
+            if resp.status_code == 405:
+                return True
+        except:
+            pass
+        time.sleep(0.1)
+    return False
+
 
 def main():
     app.run(port=MOCKS_PORT, debug=True, use_reloader=False)
@@ -108,7 +121,7 @@ def start_token_mock():
     process = subprocess.Popen([
         "poetry", "run", "python3", inspect.getabsfile(inspect.currentframe())
     ])
-    time.sleep(5)
+    assert wait_for_mock(), "mock should have started successfully"
 
     # The test expects to be passed the URL to the introspection endpoint
     yield f"{MOCKS_BASE_URL}{MOCKS_INTROSPECT_PATH}"
