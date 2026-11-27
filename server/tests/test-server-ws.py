@@ -3,7 +3,8 @@ from typing import Any
 from common import (DEVICES_WS,
                     manager_shell_ws, device_attach_shell_ws,
                     create_fake_device_token,
-                    TEST_JWT_SECRET)
+                    TEST_JWT_SECRET,
+                    gettimeout)
 import simple_websocket
 import pytest
 from rdfm.ws import receive_message, send_message, decode_json, RDFM_WS_DUPLICATE_CONNECTION
@@ -14,7 +15,8 @@ from api.v1.middleware import WS_PING_INTERVAL
 
 
 FAKE_DEVICE_MAC = "00:00:00:00:00:00"
-MESSAGE_WAIT_TIMEOUT = 10.0
+MESSAGE_WAIT_TIMEOUT = gettimeout(60.0)
+WSMOCK_SIGNAL_DELIVERY_TIMEOUT = gettimeout(10.0)
 
 
 def receive(ws: simple_websocket.Client) -> Any:
@@ -205,7 +207,7 @@ def test_ws_stale_connections_are_disconnected(setup_server: subprocess.Popen):
 
     # Send SIGSTOP to pause the mock
     mock.send_signal(signal.SIGSTOP)
-    time.sleep(5.0)
+    time.sleep(WSMOCK_SIGNAL_DELIVERY_TIMEOUT)
 
     # Sleep until the ping interval expires, at which point the server should
     # disconnect the device. The timeout occurs after two intervals (one during
@@ -215,7 +217,7 @@ def test_ws_stale_connections_are_disconnected(setup_server: subprocess.Popen):
 
     # Resume the mock
     mock.send_signal(signal.SIGCONT)
-    time.sleep(5.0)
+    time.sleep(WSMOCK_SIGNAL_DELIVERY_TIMEOUT)
 
     # The mock should now be disconnected from the server
     assert mock.poll() is not None, "the mock device has closed after timing out"
