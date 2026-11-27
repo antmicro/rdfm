@@ -15,6 +15,19 @@ from kafka import KafkaProducer
 from kafka.errors import NoBrokersAvailable
 from pathlib import Path
 
+def gettimeout(timeout: int | float) -> int | float:
+    """ Return a wrapped timeout value to be used for tests.
+
+    This should be used to wrap any timeout value used by tests. When executed
+    in CI, all timeouts are multiplied either by 3, or by the multiplier
+    specified in envvar RDFM_CI_TIMEOUT_MULTIPLIER.
+    """
+    if "CI" in os.environ:
+        mult = os.environ.get("RDFM_CI_TIMEOUT_MULTIPLIER", 3)
+        return timeout * int(mult)
+    else:
+        return timeout
+
 
 # Which path to use for probing by default
 PROBE_PATH_DEFAULT = "/api/v1/packages"
@@ -30,7 +43,7 @@ SERVER_WS = f"ws://{HOSTNAME}:{PORT}/"
 # Default place to store local packages
 LOCAL_PACKAGE_DIR = "/tmp/.rdfm-local-storage"
 # Server wait timeout, in seconds
-SERVER_WAIT_TIMEOUT = 120
+SERVER_WAIT_TIMEOUT = gettimeout(120)
 KAFKA_BROKER_WAIT_INTERVAL = 1
 # Shared JWT secret for test purposes. We rely on this to sythesize fake JWT
 # tokens for testing endpoints without hitting the server auth.
