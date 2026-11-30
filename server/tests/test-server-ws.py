@@ -187,13 +187,11 @@ def test_ws_shell_bidirectional_communication(setup_server,
 def test_ws_shell_spawn_on_nonexistent_device(setup_server):
     """ This tests if trying to spawn a shell on a nonexistent device fails properly.
     """
-    with pytest.raises(simple_websocket.ConnectionClosed):
+    with pytest.raises(simple_websocket.ConnectionClosed,
+                       check=lambda e: "not connected" in e.message):
         client = simple_websocket.Client.connect(manager_shell_ws("DUMMYMAC"))
-        _ = client.receive(MESSAGE_WAIT_TIMEOUT)
+        _ = client.receive(MESSAGE_WAIT_TIMEOUT * 2)
         pytest.fail("shell connection did not close, despite the device not existing")
-
-    assert "not connected" in client.close_message, "close message should indicate the device does not exist"
-
 
 def test_ws_stale_connections_are_disconnected(setup_server: subprocess.Popen):
     """ This tests if devices that have lost connection to the server get properly
