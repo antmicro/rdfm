@@ -196,10 +196,9 @@ import { ref, computed, type PropType } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
     fetchWrapper,
-    LOGIN_PATH,
+    getLoginPath,
     LOGOUT_PATH,
     OAUTH2_CLIENT,
-    OAUTH2_CLIENT_SECRET,
     OIDC_TOKEN_URL,
     permissions,
     PERMISSIONS_ENDPOINT,
@@ -304,10 +303,8 @@ export default {
             ...props,
             loggedIn,
             accMenuOpen,
-            LOGIN_PATH,
             LOGOUT_PATH,
             OAUTH2_CLIENT,
-            OAUTH2_CLIENT_SECRET,
             OIDC_TOKEN_URL,
             SECTIONS,
             userName,
@@ -330,40 +327,39 @@ export default {
             );
         },
     },
-    mounted() {
+    async mounted() {
         if (localStorage.getItem('access_token') !== null) {
             this.loggedIn = true;
         } else {
-            window.location.href = LOGIN_PATH;
+            window.location.href = await getLoginPath();
         }
 
         // Refreshing access token
         const tokenLifespan = localStorage.getItem('expires_in');
         const timeout = tokenLifespan ? parseInt(tokenLifespan) * 1000 - 5000 : 60000;
 
-        const refreshAccessToken = () => {
+        const refreshAccessToken = async () => {
             if (localStorage.getItem('refresh_token') === null) {
                 console.error('No refresh token found. Make sure you are logged in.');
                 this.loggedIn = false;
-                window.location.href = LOGIN_PATH;
+                window.location.href = await getLoginPath();
                 return;
             }
             const tokenParams = new URLSearchParams({
                 grant_type: 'refresh_token',
                 refresh_token: localStorage.getItem('refresh_token')!,
                 client_id: OAUTH2_CLIENT,
-                client_secret: OAUTH2_CLIENT_SECRET,
             });
 
             fetch(OIDC_TOKEN_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: tokenParams.toString(),
-            }).then((response) => {
+            }).then(async (response) => {
                 if (!response.ok) {
                     console.error('Failed to refresh access token. Please log in again.');
                     this.loggedIn = false;
-                    window.location.href = LOGIN_PATH;
+                    window.location.href = await getLoginPath();
                     return;
                 }
                 response.json().then((tokens) => {

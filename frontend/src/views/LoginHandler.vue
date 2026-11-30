@@ -4,11 +4,12 @@
 
 <script lang="ts">
 import {
-    LOGIN_PATH,
+    getLoginPath,
+    getCodeVerifier,
+    clearCodeVerifier,
     OIDC_TOKEN_URL,
     FRONTEND_URL,
     OAUTH2_CLIENT,
-    OAUTH2_CLIENT_SECRET,
 } from '@/common/utils';
 import { useRoute, useRouter } from 'vue-router';
 
@@ -19,14 +20,20 @@ export default {
             router: useRouter(),
         };
     },
-    mounted() {
-        // Authenticate user with Authorization Code Grant
+    async mounted() {
         const urlParams = new URLSearchParams(window.location.search);
         const code = urlParams.get('code');
 
         if (!code) {
             console.error('No authorization code found. Make sure you are logged in.');
-            window.location.href = LOGIN_PATH;
+            window.location.href = await getLoginPath();
+            return;
+        }
+
+        const codeVerifier = getCodeVerifier();
+        if (!codeVerifier) {
+            console.error('No PKCE code verifier found. Make sure you are logged in.');
+            window.location.href = await getLoginPath();
             return;
         }
 
@@ -36,8 +43,8 @@ export default {
             grant_type: 'authorization_code',
             response_type: 'token',
             client_id: OAUTH2_CLIENT,
-            client_secret: OAUTH2_CLIENT_SECRET,
             redirect_uri: FRONTEND_URL + '/auth_data',
+            code_verifier: codeVerifier,
         });
 
         fetch(OIDC_TOKEN_URL, {
@@ -46,13 +53,14 @@ export default {
                 'Content-Type': 'application/x-www-form-urlencoded',
             },
             body: params.toString(),
-        }).then((response) => {
+        }).then(async (response) => {
             if (!response.ok) {
                 console.error('Could not obtain access token. Make sure you are logged in.');
-                window.location.href = LOGIN_PATH;
+                window.location.href = await getLoginPath();
                 return;
             }
             response.json().then((tokens) => {
+                clearCodeVerifier();
                 localStorage.setItem('access_token', tokens.access_token);
                 localStorage.setItem('refresh_token', tokens.refresh_token);
                 localStorage.setItem('expires_in', tokens.expires_in);

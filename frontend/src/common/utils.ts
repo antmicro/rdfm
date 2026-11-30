@@ -21,7 +21,6 @@ const OIDC_LOGOUT_URL = import.meta.env.VITE_LOGOUT_URL;
 
 export const OIDC_TOKEN_URL = import.meta.env.VITE_TOKEN_URL;
 export const OAUTH2_CLIENT = import.meta.env.VITE_OAUTH2_CLIENT;
-export const OAUTH2_CLIENT_SECRET = import.meta.env.VITE_OAUTH2_CLIENT_SECRET;
 
 export const FRONTEND_URL =
     `${window.location.protocol}//${window.location.host}` +
@@ -71,8 +70,40 @@ export const UPDATE_GROUP_POLICY_ENDPOINT = (id: number) => `${GROUPS_ENDPOINT}/
 export const PATCH_DEVICES_IN_GROUP_ENDPOINT = (id: number) => `${GROUPS_ENDPOINT}/${id}/devices`;
 export const ASSIGN_PACKAGE_IN_GROUP_ENDPOINT = (id: number) => `${GROUPS_ENDPOINT}/${id}/package`;
 
-export const LOGIN_PATH = `${OIDC_LOGIN_URL}?response_type=code&client_id=${OAUTH2_CLIENT}&redirect_uri=${FRONTEND_URL}/auth_data`;
 export const LOGOUT_PATH = `${OIDC_LOGOUT_URL}?client_id=${OAUTH2_CLIENT}&post_logout_redirect_uri=${FRONTEND_URL}/logout`;
+
+const CODE_VERIFIER_KEY = 'code_verifier';
+
+const base64UrlEncode = (buffer: ArrayBuffer): string =>
+    btoa(String.fromCharCode(...new Uint8Array(buffer)))
+        .replaceAll('+', '-')
+        .replaceAll('/', '_')
+        .replace(/=+$/, '');
+
+const createCodeVerifier = (): string => {
+    const buffer = new Uint8Array(64);
+    crypto.getRandomValues(buffer);
+    return base64UrlEncode(buffer.buffer);
+};
+
+const createCodeChallenge = async (verifier: string): Promise<string> => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    return base64UrlEncode(digest);
+};
+
+export const getLoginPath = async (): Promise<string> => {
+    const verifier = createCodeVerifier();
+    sessionStorage.setItem(CODE_VERIFIER_KEY, verifier);
+    const challenge = await createCodeChallenge(verifier);
+    return (
+        `${OIDC_LOGIN_URL}?response_type=code&client_id=${OAUTH2_CLIENT}` +
+        `&redirect_uri=${FRONTEND_URL}/auth_data` +
+        `&code_challenge=${challenge}&code_challenge_method=S256`
+    );
+};
+
+export const getCodeVerifier = (): string | null => sessionStorage.getItem(CODE_VERIFIER_KEY);
+export const clearCodeVerifier = () => sessionStorage.removeItem(CODE_VERIFIER_KEY);
 
 export const POLL_INTERVAL = 2500;
 
@@ -296,7 +327,7 @@ export const resourcesGetter = <T>(resources_url: string) => {
             resources.value = out.data as T;
             pollingStatus.value = PollingStatus.ActivePolling;
         } else if (out.code == StatusCodes.UNAUTHORIZED) {
-            window.location.href = LOGIN_PATH;
+            window.location.href = await getLoginPath();
         } else {
             resources.value = undefined;
             pollingStatus.value = PollingStatus.UnreachableURL;
