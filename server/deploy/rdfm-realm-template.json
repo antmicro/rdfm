@@ -383,7 +383,8 @@
         "attributes" : { }
       } ],
       "${RDFM_OAUTH_CLIENT_ID}" : [ ],
-      "${RDFM_MGMT_OAUTH_CLIENT_ID}" : [ ]
+      "${RDFM_MGMT_OAUTH_CLIENT_ID}" : [ ],
+      "${RDFM_FRONTEND_OAUTH_CLIENT_ID}" : [ ]
     }
   },
   "groups" : [ ],
@@ -740,6 +741,65 @@
     } ],
     "defaultClientScopes" : [ "web-origins", "acr", "roles", "profile", "rdfm_admin_rw", "basic", "email" ],
     "optionalClientScopes" : [ "address", "phone", "offline_access", "microprofile-jwt" ]
+  }, {
+    "id": "d25dd466-8ecf-41ba-98aa-b293fc00e8be",
+    "clientId": "${RDFM_FRONTEND_OAUTH_CLIENT_ID}",
+    "name": "RDFM frontend",
+    "description": "",
+    "rootUrl": "${RDFM_FRONTEND_EXTERNAL_URL}",
+    "adminUrl": "${RDFM_FRONTEND_EXTERNAL_URL}",
+    "baseUrl": "${RDFM_FRONTEND_EXTERNAL_URL}",
+    "surrogateAuthRequired": false,
+    "enabled": true,
+    "alwaysDisplayInConsole": false,
+    "clientAuthenticatorType": "client-secret",
+    "redirectUris": [
+      "${RDFM_FRONTEND_EXTERNAL_URL}/*"
+    ],
+    "webOrigins": [
+      "${RDFM_FRONTEND_EXTERNAL_URL}"
+    ],
+    "notBefore": 0,
+    "bearerOnly": false,
+    "consentRequired": false,
+    "standardFlowEnabled": true,
+    "implicitFlowEnabled": false,
+    "directAccessGrantsEnabled": false,
+    "serviceAccountsEnabled": false,
+    "publicClient": true,
+    "frontchannelLogout": true,
+    "protocol": "openid-connect",
+    "attributes": {
+      "login_theme": "rdfm",
+      "oauth2.device.authorization.grant.enabled": "false",
+      "backchannel.logout.revoke.offline.tokens": "false",
+      "use.refresh.tokens": "true",
+      "oidc.ciba.grant.enabled": "false",
+      "backchannel.logout.session.required": "true",
+      "client_credentials.use_refresh_token": "false",
+      "acr.loa.map": "{}",
+      "require.pushed.authorization.requests": "false",
+      "tls.client.certificate.bound.access.tokens": "false",
+      "display.on.consent.screen": "false",
+      "pkce.code.challenge.method": "S256",
+      "token.response.type.bearer.lower-case": "false"
+    },
+    "authenticationFlowBindingOverrides": {},
+    "fullScopeAllowed": true,
+    "nodeReRegistrationTimeout": -1,
+    "defaultClientScopes": [
+      "web-origins",
+      "acr",
+      "roles",
+      "profile",
+      "email"
+    ],
+    "optionalClientScopes": [
+      "address",
+      "phone",
+      "offline_access",
+      "microprofile-jwt"
+    ]
   }, {
     "id" : "e5d63ee7-8896-42d8-ba7e-5b3256d9abfb",
     "clientId" : "${RDFM_OAUTH_CLIENT_ID}",
