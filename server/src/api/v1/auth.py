@@ -119,9 +119,17 @@ def check_in(register_request: AuthRegisterRequest):
             )
 
         # Timestamp freshness check
-        if not isclose(time.time(),
+        ts = int(time.time())
+        if not isclose(ts,
                        register_request.timestamp,
                        abs_tol=TIMESTAMP_FRESHNESS_PERIOD):
+            log.warning("Rejecting device authorization request from %s, device-included timestamp"
+                        " is stale (device=%s, server=%s, leeway=%s)",
+                        register_request.metadata[META_MAC_ADDRESS],
+                        register_request.timestamp,
+                        ts,
+                        TIMESTAMP_FRESHNESS_PERIOD
+                        )
             return api_error(
                 f"included timestamp is not within {TIMESTAMP_FRESHNESS_PERIOD} seconds from now",
                 400,
