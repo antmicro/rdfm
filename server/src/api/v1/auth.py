@@ -109,6 +109,11 @@ def check_in(register_request: AuthRegisterRequest):
         # The above steps verify that the requester owns the private key
         # associated with the given public key.
 
+        log.debug("Device authorization request: metadata=%s timestamp=%s",
+                  register_request.metadata,
+                  register_request.timestamp,
+                  )
+
         if not (conf.enable_new_auth_requests
                 or auth.device.verify_authorization(
                     register_request.metadata[META_MAC_ADDRESS],
