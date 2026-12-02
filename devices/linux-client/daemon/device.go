@@ -675,15 +675,15 @@ func (d Device) getKeys() (*rsa.PrivateKey, string) {
 	return privateKey, string(publicKeyPem)
 }
 
-func (d *Device) authenticateDeviceWithServer(ctx context.Context) error {
+func (d *Device) serializeAuthorizationRequest() ([]byte, *string, error) {
 	privateKey, publicKeyString := d.getKeys()
 	if len(publicKeyString) == 0 {
-		return errors.New("Failed to get device key. Authentication impossible")
+		return nil, nil, errors.New("Failed to get device key. Authentication impossible")
 	}
 
 	metadata, err := d.collectMetadata()
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	msg := map[string]interface{}{
 		"metadata":   metadata,
@@ -693,7 +693,7 @@ func (d *Device) authenticateDeviceWithServer(ctx context.Context) error {
 	serializedMsg, err := json.Marshal(msg)
 	if err != nil {
 		log.Println("Failed to serialize metadata", err)
-		return err
+		return nil, nil, err
 	}
 
 	// Prepare signature
@@ -701,18 +701,27 @@ func (d *Device) authenticateDeviceWithServer(ctx context.Context) error {
 	signature, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.SHA256, hash[:])
 	if err != nil {
 		log.Println("Failed to sign auth request", err)
-		return err
+		return nil, nil, err
 	}
 	signatureB64 := base64.StdEncoding.EncodeToString([]byte(signature))
 
+	return serializedMsg, &signatureB64, nil
+}
+
+func (d *Device) authenticateDeviceWithServer(ctx context.Context) error {
 	endpoint := fmt.Sprintf("%s/api/v1/auth/device",
 		d.rdfmCtx.RdfmConfig.ServerURL)
 
 	for {
+		serializedMsg, signatureB64, err := d.serializeAuthorizationRequest()
+		if err != nil {
+			log.Errorln("Failed to serialize authorization request", err)
+			return err
+		}
 		req, _ := http.NewRequest("POST", endpoint, bytes.NewBuffer(serializedMsg))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Add("Accept", "application/json, text/javascript")
-		req.Header.Add("X-RDFM-Device-Signature", signatureB64)
+		req.Header.Add("X-RDFM-Device-Signature", *signatureB64)
 
 		var client *http.Client
 		client = &http.Client{Transport: d.httpTransport}
