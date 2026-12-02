@@ -113,6 +113,10 @@ def check_in(register_request: AuthRegisterRequest):
                 or auth.device.verify_authorization(
                     register_request.metadata[META_MAC_ADDRESS],
                     register_request.public_key)):
+            log.warning("Rejecting device authorization request from %s, device not"
+                        "already registered and auth requests are disabled.",
+                        register_request.metadata[META_MAC_ADDRESS],
+                        )
             return api_error(
                 "device not already registered; new authorization requests are disabled",
                 403,
