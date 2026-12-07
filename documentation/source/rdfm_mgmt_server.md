@@ -430,11 +430,11 @@ You can do it by either providing your own set of certificates, or by running th
 
 ```bash
 cd server/deploy/
-../tests/certgen.sh certs IP.1:127.0.0.1 DEVICE no RUSTFS DNS.1:rustfs
+../tests/certgen.sh certs IP.1:127.0.0.1 DEVICE no KEYCLOAK DNS.1:keycloak
 ```
 
 When using the `certgen.sh` script, the CA certificate found at `server/deploy/certs/CA.crt` can be used for validating the connection made to the server.
-The `server/deploy/certs/SERVER.crt` and `server/deploy/certs/RUSTFS.crt` are going to be used as respective certificates of the Management Server and the object storage.
+The `server/deploy/certs/SERVER.crt` and `server/deploy/certs/KEYCLOAK.crt` are going to be used as respective certificates of the Management Server and the IdP/SSO.
 
 Similarly to previous example deployments, it can be started by running the following command from the **RDFM monorepository root folder**:
 
