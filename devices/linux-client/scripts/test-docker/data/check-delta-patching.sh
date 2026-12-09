@@ -125,8 +125,7 @@ exit 0
 EOF
 	cat >/usr/bin/fw_setenv << EOF
 #!/bin/sh
-sleep 0.5
-exit 0
+exec cat
 EOF
 	chmod +x /usr/bin/fw_setenv
 	chmod +x /usr/bin/fw_printenv
