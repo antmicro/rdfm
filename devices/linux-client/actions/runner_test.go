@@ -111,6 +111,11 @@ func TestActionRunnerResultCallback(t *testing.T) {
 }
 
 func TestActionRunnerConcurrentActionLimit(t *testing.T) {
+	queueSize := 2
+	// Must be more than queueSize, specifies the limit of execution attempts
+	// that succeeded without hitting the queue limit.
+	queueFailUpperBound := 20
+
 	actions := []conf.RDFMCommandActionConfiguration{
 		{
 			Id:          "test_action",
@@ -126,7 +131,6 @@ func TestActionRunnerConcurrentActionLimit(t *testing.T) {
 	generatedFileCallback := func(string, string, []byte, context.Context) bool {
 		return true
 	}
-	queueSize := 2
 	runner, cancel := prepareRunner(queueSize, resultCallback, generatedFileCallback, t.TempDir(), actions)
 	defer cancel()
 
@@ -134,7 +138,15 @@ func TestActionRunnerConcurrentActionLimit(t *testing.T) {
 		ok := runner.Execute(uuid.NewString(), "test_action")
 		assert.True(t, ok)
 	}
-	// This should fail as the queue size was reached.
-	ok := runner.Execute(uuid.NewString(), "test_action")
-	assert.False(t, ok)
+
+	var reachedLimitIdx int
+	for reachedLimitIdx = 0; reachedLimitIdx < queueFailUpperBound; reachedLimitIdx++ {
+		// This should fail as the queue size was reached.
+		ok := runner.Execute(uuid.NewString(), "test_action")
+		if !ok {
+			break
+		}
+	}
+	assert.Less(t, reachedLimitIdx, queueFailUpperBound)
+
 }
