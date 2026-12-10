@@ -40,6 +40,7 @@ const DEFAULT_FILESYSTEM_BASE_DIR = "/"
 const DEFAULT_VERIFICATION_SCRIPT_PATH = ""
 const DEFAULT_UPDATE_PROGRESS_ENABLE = true
 const DEFAULT_METADATA_FILE_PATH = ""
+const DEFAULT_TELEMETRY_MAX_RECURRING_LOGGER_STAGGER_MS = 5000
 
 type RDFMConfig struct {
 	// Path to the device type file
@@ -78,6 +79,8 @@ type RDFMConfig struct {
 	TelemetryLogLevel string `json:",omitempty"`
 	// Broker addresses
 	TelemetryBootstrapServers string `json:",omitempty"`
+	// Max stagger delay applied to recurring logger startup. Set to 0 to disable. Default: 5000.
+	TelemetryMaxRecurringLoggerStaggerMs int `json:",omitempty"`
 
 	// Is shell support enabled? Default: true
 	ShellEnable bool `json:",omitempty"`
@@ -140,23 +143,24 @@ func GetConfig() (*RDFMConfig, *conf.MenderConfig, error) {
 func LoadConfig(mainConfigFile string, overlayConfigFile string) (*RDFMConfig, *conf.MenderConfig, error) {
 	menderConfigInstance := &conf.MenderConfig{}
 	rdfmConfigInstance = &RDFMConfig{
-		UpdatePollIntervalSeconds: DEFAULT_UPDATE_POLL_INTERVAL_S,
-		RetryPollIntervalSeconds:  DEFAULT_RETRY_POLL_INTERVAL_S,
-		HttpCacheEnabled:          DEFAULT_HTTP_CACHE_ENABLED,
-		ReconnectRetryCount:       DEFAULT_RECONNECT_RETRY_COUNT,
-		ReconnectRetryTime:        DEFAULT_RECONNECT_RETRY_TIME,
-		MacAddressInterfaceRegex:  DEFAULT_MAC_ADDRESS_IF_REGEXP,
-		TelemetryEnable:           DEFAULT_TELEMETRY_ENABLE,
-		TelemetryBatchSize:        DEFAULT_TELEMETRY_BATCH_SIZE,
-		ShellEnable:               DEFAULT_SHELL_ENABLE,
-		ShellConcurrentMaxCount:   DEFAULT_SHELL_CONCURRENT_MAX_COUNT,
-		ActionEnable:              DEFAULT_ACTION_ENABLE,
-		ActionQueueSize:           DEFAULT_ACTION_QUEUE_SIZE,
-		FileSystemEnable:          DEFAULT_FILESYSTEM_ENABLE,
-		FileSystemBaseDir:         DEFAULT_FILESYSTEM_BASE_DIR,
-		VerificationScriptPath:    DEFAULT_VERIFICATION_SCRIPT_PATH,
-		UpdateProgressEnable:      DEFAULT_UPDATE_PROGRESS_ENABLE,
-		MetadataFilePath:          DEFAULT_METADATA_FILE_PATH,
+		UpdatePollIntervalSeconds:            DEFAULT_UPDATE_POLL_INTERVAL_S,
+		RetryPollIntervalSeconds:             DEFAULT_RETRY_POLL_INTERVAL_S,
+		HttpCacheEnabled:                     DEFAULT_HTTP_CACHE_ENABLED,
+		ReconnectRetryCount:                  DEFAULT_RECONNECT_RETRY_COUNT,
+		ReconnectRetryTime:                   DEFAULT_RECONNECT_RETRY_TIME,
+		MacAddressInterfaceRegex:             DEFAULT_MAC_ADDRESS_IF_REGEXP,
+		TelemetryEnable:                      DEFAULT_TELEMETRY_ENABLE,
+		TelemetryBatchSize:                   DEFAULT_TELEMETRY_BATCH_SIZE,
+		ShellEnable:                          DEFAULT_SHELL_ENABLE,
+		ShellConcurrentMaxCount:              DEFAULT_SHELL_CONCURRENT_MAX_COUNT,
+		ActionEnable:                         DEFAULT_ACTION_ENABLE,
+		ActionQueueSize:                      DEFAULT_ACTION_QUEUE_SIZE,
+		FileSystemEnable:                     DEFAULT_FILESYSTEM_ENABLE,
+		FileSystemBaseDir:                    DEFAULT_FILESYSTEM_BASE_DIR,
+		VerificationScriptPath:               DEFAULT_VERIFICATION_SCRIPT_PATH,
+		UpdateProgressEnable:                 DEFAULT_UPDATE_PROGRESS_ENABLE,
+		MetadataFilePath:                     DEFAULT_METADATA_FILE_PATH,
+		TelemetryMaxRecurringLoggerStaggerMs: DEFAULT_TELEMETRY_MAX_RECURRING_LOGGER_STAGGER_MS,
 	}
 
 	// Load Mender config

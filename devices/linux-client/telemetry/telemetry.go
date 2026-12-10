@@ -2,6 +2,7 @@ package telemetry
 
 import (
 	"fmt"
+	"math/rand"
 	"sync"
 	"time"
 
@@ -69,7 +70,24 @@ type logTask struct {
 	running bool
 }
 
+func applyStartupStagger() {
+	staggerDelayMs := 0
+	conf, _, err := conf.GetConfig()
+	if err == nil {
+		staggerDelayMs = conf.TelemetryMaxRecurringLoggerStaggerMs
+	}
+	if staggerDelayMs == 0 {
+		return
+	}
+	// Apply an initial startup delay to stagger loggers with the same interval,
+	// to hopefully distribute their execution more evenly instead of
+	// overwhelming the host.
+	delayMs := rand.Intn(staggerDelayMs)
+	time.Sleep(time.Duration(delayMs) * time.Millisecond)
+}
+
 func (task *logTask) runRecurringLogger(ctx LoggerContext) {
+	applyStartupStagger()
 	ticks := time.Tick(task.interval)
 
 loop:
