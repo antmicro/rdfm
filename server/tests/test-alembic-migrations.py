@@ -1,5 +1,8 @@
 from sqlalchemy import text
 from datetime import datetime
+import database.db
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 # This tests the whole migration chain down to up.
 # It is parametrized to run on PostgreSQL and SQLite.
@@ -47,3 +50,25 @@ def test_migration_8(alembic_engine, alembic_runner):
         rows = conn.execute(text("SELECT value FROM permissions WHERE id = 1")).fetchall()
 
     assert "dummy_name" == rows[0][0], "Value should be a coalescence of resource_id and resource_name"
+
+def test_smoke_migrate_on_db_with_coexisting_tables(db, request):
+    """Perform a migration on a database with coexisting tables not managed by RDFM.
+
+    This isn't a particularly clean setup that should be relied on, but the
+    server should migrate successfully regardless of other tables that may exist
+    in the db at that time.
+    """
+    db = request.getfixturevalue(db)
+
+    engine = create_engine(db, echo=True)
+    with Session(engine) as session:
+        session.execute(text("""
+            CREATE TABLE coexistent_table (
+                identifier INTEGER NOT NULL,
+                foo INTEGER NOT NULL,
+                PRIMARY KEY (identifier)
+            )
+            """))
+        session.commit()
+
+    engine = database.db.create(db)
