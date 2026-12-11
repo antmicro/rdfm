@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 import pg_temp
 import sqlalchemy
+import rdfm_logging
 from common import (
     DBPATH,
     SERVER_WAIT_TIMEOUT,
