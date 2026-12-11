@@ -71,16 +71,6 @@ def create(connstring: str) -> Engine:
                 alembic_cfg.set_main_option("script_location", str(scriptpath.resolve()))
             alembic_cfg.set_main_option("sqlalchemy.url", connstring)
 
-            # If the database exists, is not empty,
-            # and is not managed by alembic, we assume it is
-            # the initial version and stamp it as such.
-            if (
-                database_exists(connstring) and
-                len(inspect(db).get_table_names()) > 0 and
-                not inspect(db).has_table("alembic_version")
-            ):
-                command.stamp(alembic_cfg, "1")
-
             # Create/migrate the database
             #
             # If the database exists but is out of sync, it will be migrated to
