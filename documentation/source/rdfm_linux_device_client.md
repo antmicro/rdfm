@@ -187,6 +187,17 @@ Denotes which log levels produced by the client should be captured provided that
 
 Setting a level encapsulates all the levels that are above it in severity. For example, setting this to `"fatal"` will capture all fatal *and* panic level logs. This config entry is not case sensitive. In the case of this field being left empty or with an incorrect value, the daemon will produce a warning and continue running normally.
 
+#### TelemetryMaxRecurringLoggerStaggerMs `int`
+
+Specifies the maximum delay in milliseconds applied before starting the recurring logger loop.
+The actual delay is randomized for each logger from interval `[0,stagger)`.
+Delay is applied at startup only, which effectively means that loggers with the same tick interval become desynchronized.
+This can be used to limit the CPU storm caused by a large amount of recurring loggers starting at the same time.
+
+Set this value to `0` to disable the startup stagger.
+
+`5000` by default.
+
 #### ActionEnable `bool`
 
 Allows enabling/disabling action functionality.
