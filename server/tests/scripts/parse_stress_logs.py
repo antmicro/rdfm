@@ -1,5 +1,6 @@
 from pathlib import Path
 from collections import defaultdict
+from statistics import median
 
 
 def parse_file(data: dict[str, dict[int, list[float]]], file: Path) -> dict:
@@ -26,9 +27,7 @@ def metrics(times: list[float]) -> tuple[float, ...]:
     return (
         s / n,
         min(times),
-        sort_times[n // 2]
-        if n % 2 == 1
-        else (sort_times[n // 2] + sort_times[n // 2 + 1]) / 2,
+        median(sort_times),
         max(times),
         s,
     )
