@@ -11,13 +11,13 @@ import (
 const (
 	testDeltaRootfsBase   = "../tests/data/delta-base.rdfm"
 	testDeltaRootfsTarget = "../tests/data/delta-target.rdfm"
-	testDeltaRootfsOut    = "../tests/data/delta-output-test.rdfm"
 	rsyncSupportFlag      = "rdfm.software.supports_rsync"
 	xdeltaSupportFlag     = "rdfm.software.supports_xdelta"
 )
 
 func testWriteDeltaRootfsArtifact(t *testing.T, algorithm string, algSupportFlag string) {
-	defer os.Remove(testDeltaRootfsOut)
+	outFile := t.TempDir() + "/delta-output-test.rdfm"
+	defer os.Remove(outFile)
 
 	app := NewApp()
 	err := app.Run([]string{
@@ -26,12 +26,12 @@ func testWriteDeltaRootfsArtifact(t *testing.T, algorithm string, algSupportFlag
 		"delta-rootfs-image",
 		"--base-artifact", testDeltaRootfsBase,
 		"--target-artifact", testDeltaRootfsTarget,
-		"--output-path", testDeltaRootfsOut,
+		"--output-path", outFile,
 		"--delta-algorithm", algorithm,
 	})
 	assert.Nil(t, err)
 
-	f, err := os.Open(testDeltaRootfsOut)
+	f, err := os.Open(outFile)
 	assert.Nil(t, err)
 	defer f.Close()
 
@@ -80,7 +80,7 @@ func TestWriteDeltaRootfsInvalidArgs(t *testing.T) {
 		"delta-rootfs-image",
 		"--base-artifact", testDeltaRootfsBase,
 		"--target-artifact", testDeltaRootfsTarget,
-		"--output-path", testDeltaRootfsOut,
+		"--output-path", t.TempDir() + "/will-never-be-created.rdfm",
 		"positional",
 	})
 
