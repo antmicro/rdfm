@@ -23,7 +23,7 @@ func TestArtifactExtractor(t *testing.T) {
 	defer extractor.Close()
 
 	var g sync.WaitGroup
-	g.Add(2)
+	g.Add(1)
 
 	// This goroutine is a sink for the file contents from the artifact extractor
 	// We just write the rootfs image to a temp file somewhere
@@ -48,4 +48,10 @@ func TestArtifactExtractor(t *testing.T) {
 	// The artifact reader writes the rootfs image to the pipe in UpdateFileStorer during the ReadArtifactData call
 	err = extractor.Extract()
 	assert.Nil(t, err)
+
+	if err != nil {
+		extractor.CloseReader()
+	}
+
+	g.Wait()
 }

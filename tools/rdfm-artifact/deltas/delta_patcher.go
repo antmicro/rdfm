@@ -1,6 +1,7 @@
 package deltas
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -36,6 +37,7 @@ func (d *ArtifactDelta) Delta() (string, error) {
 
 	targetImage := extractors.NewArtifactExtractor()
 	if err := targetImage.Open(d.targetArtifactPath); err != nil {
+		baseImage.Close()
 		return "", err
 	}
 
@@ -44,26 +46,19 @@ func (d *ArtifactDelta) Delta() (string, error) {
 	g.Go(func() error {
 		// Extraction must happen on a separate goroutine
 		err := baseImage.Extract()
-		// Close immediately if an error occurs to avoid deadlock
-		if err != nil {
-			baseImage.Close()
-		}
-		return err
+		return errors.Join(err, baseImage.CloseArtifact())
 	})
 
 	g.Go(func() error {
 		// Same as above
 		err := targetImage.Extract()
-		if err != nil {
-			targetImage.Close()
-		}
-		return err
+		return errors.Join(err, targetImage.CloseArtifact())
 	})
 
 	g.Go(func() error {
 		// Delta generation
-		defer baseImage.Close()
-		defer targetImage.Close()
+		defer baseImage.CloseReader()
+		defer targetImage.CloseReader()
 
 		// Save the deltas to a temporary file
 		// This is required, as RDFM expects a specific file name format for proper
@@ -73,8 +68,19 @@ func (d *ArtifactDelta) Delta() (string, error) {
 			return err
 		}
 
+		// Remove the temporary file if we bail out before renaming it into
+		// place, so failed delta generation doesn't leak files in TempDir.
+		renamed := false
+		defer func() {
+			if !renamed {
+				os.Remove(f.Name())
+			}
+		}()
+
 		err = d.deltaEngine.Delta(baseImage.Reader(), targetImage.Reader(), f)
-		f.Close()
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
 		if err != nil {
 			return err
 		}
@@ -86,6 +92,7 @@ func (d *ArtifactDelta) Delta() (string, error) {
 		if err != nil {
 			return err
 		}
+		renamed = true
 
 		d.outputDeltaPath = newDeltaPath
 		return nil

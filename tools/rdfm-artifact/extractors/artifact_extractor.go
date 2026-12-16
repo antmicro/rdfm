@@ -69,3 +69,18 @@ func (e *ArtifactRootfsReader) Close() error {
 	errPipe := e.storer.FileContentReader.Close()
 	return errors.Join(errArtifact, errPipe)
 }
+
+// CloseArtifact closes only the underlying artifact file, leaving the PipeReader
+// open.
+func (e *ArtifactRootfsReader) CloseArtifact() error {
+	if e.artifact == nil {
+		return nil
+	}
+	return e.artifact.Close()
+}
+
+// CloseReader closes only the PipeReader, leaving the underlying artifact file
+// open.
+func (e *ArtifactRootfsReader) CloseReader() error {
+	return e.storer.FileContentReader.Close()
+}
