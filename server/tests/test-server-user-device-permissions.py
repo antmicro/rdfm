@@ -1,8 +1,10 @@
 """Device permission checks on routes identifying the device by its ID or
-its MAC address (api.v1.middleware.check_device_permission).
+its MAC address (api.v1.middleware.check_device_permission and
+api.v1.middleware.check_permission).
 
-Uses the pubsub routes, which identify devices both ways. Only paths decided
-before contacting Kafka are exercised, so no broker is needed.
+The pubsub routes identify devices both ways; only paths decided before
+contacting Kafka are exercised, so no broker is needed. The v2 action
+routes exercise the write branch of check_permission.
 """
 import os
 import subprocess
@@ -79,3 +81,25 @@ def test_device_permission_by_identifier(process):
 
     resp = requests.get(f"{pubsub}/ff:ff:ff:ff:ff:ff/records", headers=AUTH_AS_USER)
     assert resp.status_code == 404, "an unknown device should look like a forbidden one"
+
+
+@pytest.mark.parametrize('token_mock_config', [MockConfig(valid=True)])
+def test_device_write_permission_by_mac_address(process):
+    """ Write actions on the v2 routes that identify the device by its MAC
+        address must be checked against the caller's device permissions
+        instead of crashing the permission check with a 500.
+    """
+    device = f"{SERVER}/api/v2/devices/00:00:00:00:00:00"
+
+    resp = requests.delete(f"{device}/action/log", headers=AUTH_AS_USER)
+    assert resp.status_code == 403, \
+        "clearing the action log without permission should be denied"
+
+    resp = requests.delete(f"{device}/action/pending", headers=AUTH_AS_USER)
+    assert resp.status_code == 403, \
+        "removing pending actions without permission should be denied"
+
+    resp = requests.post(f"{device}/action/remove", headers=AUTH_AS_USER,
+                         json={"actions": []})
+    assert resp.status_code == 403, \
+        "removing selected actions without permission should be denied"
