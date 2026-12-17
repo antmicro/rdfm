@@ -368,6 +368,8 @@ def device_api(f):
     device token. If no token was provided, or an invalid/expired one
     was given, the request handling will immediately terminate by
     returning an API error and 401 Unauthorized status code.
+    If the URL contains MAC address and it is different than device ID
+    in the token, request is terminated with 403 Forbidden status code.
     """
     f.__rdfm_api_privileges__ = "device"
     __add_scope_docs(f, DOCS_DEVICE_API_TEXT)
@@ -382,6 +384,9 @@ def device_api(f):
         token = decode_and_verify_token(token)
         if token is None:
             return api_error("invalid token was provided", 401)
+
+        if "mac_address" in kwargs and kwargs["mac_address"] != token.device_id:
+            return api_error("MAC address doesn't match the token", 403)
 
         # Update the last accessed timestamp for this device
         try:
