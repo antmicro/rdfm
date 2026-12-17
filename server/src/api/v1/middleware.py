@@ -647,8 +647,18 @@ def check_permission(resource_name: str, permission: str):
                 return f(*args, **kwargs)
 
             if write_permission:
-                if check_user_permissions(resource_name, user_id,
-                                          kwargs['identifier'], permission):
+                # Routes identify the resource either by its MAC address
+                # (device action routes) or by its numeric ID
+                if "mac_address" in kwargs:
+                    device = server.instance._devices_db.get_device_data(kwargs["mac_address"])
+                    resource_id = device.id if device is not None else None
+                elif "identifier" in kwargs:
+                    resource_id = kwargs["identifier"]
+                else:
+                    raise RuntimeError("check_permission requires a route with "
+                                       "a `mac_address` or `identifier` parameter")
+                if resource_id is not None and check_user_permissions(
+                        resource_name, user_id, resource_id, permission):
                     return f(*args, **kwargs)
                 return api_error(f"insufficient permission to a resource", 403)
 
