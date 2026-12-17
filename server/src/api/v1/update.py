@@ -47,6 +47,7 @@ def check_for_update(device_token: DeviceToken):
                  and/or MAC address
     :status 401: device did not provide authorization data,
                  or the authorization has expired
+    :status 403: MAC address in the device metadata doesn't match the token
 
     :<jsonarr string rdfm.software.version: required: running software version
     :<jsonarr string rdfm.hardware.devtype: required: device type
@@ -108,6 +109,9 @@ def check_for_update(device_token: DeviceToken):
         device_meta = update_request.metadata
         log.debug("Device metadata: %s", device_meta)
         hwmac = device_meta[META_MAC_ADDRESS]
+
+        if hwmac != device_token.device_id:
+            return api_error("MAC address doesn't match the token", 403)
 
         device: Optional[
             models.device.Device
