@@ -12,4 +12,4 @@ class GeneratedFile(Base):
                                                     ondelete="CASCADE"),
                                          primary_key=True)
     filename: Mapped[str] = mapped_column(primary_key=True)
-    download_url: Mapped[str] = mapped_column(Text)
+    download_key: Mapped[str] = mapped_column(Text)

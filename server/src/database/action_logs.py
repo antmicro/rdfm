@@ -65,7 +65,7 @@ class ActionLogsDB:
             session.refresh(action)
             return action.id
 
-    def update_status(self, id: str, status: str, download_url: Optional[str] = None):
+    def update_status(self, id: str, status: str, download_key: Optional[str] = None):
         """Update the status of a specified action.
         """
         with Session(self.engine) as session:
@@ -83,7 +83,7 @@ class ActionLogsDB:
                 update(models.action_log.ActionLog)
                 .values({
                     "status": status,
-                    "download_url": download_url,
+                    "download_key": download_key,
                 })
                 .where(models.action_log.ActionLog.id == id)
             )

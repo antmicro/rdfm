@@ -126,10 +126,10 @@ def execute_action_result(execution_id: str, status_code: int, output: str):
 
     execution.execution_completed.set()
 
-    download_url = None
+    download_key = None
     if output:
-        download_url = add_output_to_storage(execution_id + ".log", output)
-    server.instance._action_logs_db.update_status(execution_id, status_code, download_url)
+        download_key = add_output_to_storage(output)
+    server.instance._action_logs_db.update_status(execution_id, status_code, download_key)
 
 
 def execute_action_generated_file(execution_id: str, filename: str, content: str):
@@ -137,13 +137,13 @@ def execute_action_generated_file(execution_id: str, filename: str, content: str
         msg = f"Invalid execution {execution_id}"
         raise WebSocketException(msg, RDFM_WS_INVALID_REQUEST)
 
-    download_url = add_output_to_storage(filename, content)
-    if not download_url:
+    download_key = add_output_to_storage(content)
+    if not download_key:
         return
     generated_file = models.generated_file.GeneratedFile()
     generated_file.exec_id = execution_id
     generated_file.filename = filename
-    generated_file.download_url = download_url
+    generated_file.download_key = download_key
     server.instance._generated_files_db.insert(generated_file)
 
 
@@ -205,7 +205,12 @@ def send_action_queue(mac_address: str):
         )
 
 
-def add_output_to_storage(filename: str, output: str) -> Optional[str]:
+def add_output_to_storage(output: str) -> Optional[str]:
+    """Uploads action output to storage and returns its object key.
+
+    The download URL is not generated here; it is minted on request by
+    get_output_download_url, so stored links never expire.
+    """
     conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
     driver = storage.driver_by_name(conf.storage_driver, conf)
 
@@ -216,8 +221,21 @@ def add_output_to_storage(filename: str, output: str) -> Optional[str]:
     if not success:
         return None
 
-    return driver.generate_fs_download_url(
-        f"{ACTION_BUCKET_SUBDIR}/{object_name}",
-        LINK_EXPIRY,
-        filename,
-    )
+    return f"{ACTION_BUCKET_SUBDIR}/{object_name}"
+
+
+def get_output_download_url(object_key: Optional[str],
+                            filename: Optional[str] = None) -> Optional[str]:
+    """Generates a fresh download URL for a stored action output object."""
+    if not object_key:
+        return None
+    conf: configuration.ServerConfig = current_app.config["RDFM_CONFIG"]
+    driver = storage.driver_by_name(conf.storage_driver, conf)
+    if driver is None:
+        log.error("Storage driver '%s' is not available", conf.storage_driver)
+        return None
+    try:
+        return driver.generate_fs_download_url(object_key, LINK_EXPIRY, filename)
+    except Exception as e:
+        log.error("Failed to generate download URL for '%s': %s", object_key, e)
+        return None

@@ -8,6 +8,7 @@ import simple_websocket
 import threading
 import base64
 from common import gettimeout
+from sqlalchemy import text
 
 SERVER = "http://127.0.0.1:5000/"
 DEVICE_ACTIONS_ENDPOINT = f"{SERVER}/api/v2/devices/00:00:00:00:00:00/action/list"
@@ -131,7 +132,7 @@ def wait_for_action_execution(timeout = WAIT_FOR_ALL_ACTIONS_TIMEOUT):
 
 
 @pytest.mark.asyncio
-async def test_actions(setup_server):
+async def test_actions(setup_server, alembic_engine):
     # Request action before device connects
     resp = requests.get(DEVICE_ACTIONS_VALID_EXEC_ENDPOINT)
     assert resp.status_code == 202
@@ -201,6 +202,27 @@ async def test_actions(setup_server):
     assert generated_file["exec_id"] == actions[2]["id"]
     assert generated_file["filename"] == GENERATED_FILE_NAME
     assert generated_file["download_url"].startswith(DOWNLOAD_URL_PREFIX)
+
+    # The database must store storage object keys, not presigned URLs,
+    # so that download links can be regenerated on request
+    with alembic_engine.connect() as conn:
+        keys = dict(conn.execute(text(
+            "SELECT id, download_key FROM action_logs")).fetchall())
+        generated_keys = [row[0] for row in conn.execute(text(
+            "SELECT download_key FROM generated_files")).fetchall()]
+
+    for action in actions:
+        key = keys[action["id"]]
+        if action["download_url"] is None:
+            assert key is None
+        else:
+            assert key.startswith("rdfm.actions/")
+            assert "://" not in key
+
+    assert generated_keys, "generated files should be stored"
+    for key in generated_keys:
+        assert key.startswith("rdfm.actions/")
+        assert "://" not in key
 
     # Clear action log
     resp = requests.delete(DEVICE_ACTION_LOG_ENDPOINT)

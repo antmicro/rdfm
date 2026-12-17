@@ -13,4 +13,4 @@ class ActionLog(Base):
     mac_address: Mapped[str] = mapped_column(Text)
     created: Mapped[datetime.datetime] = mapped_column(DateTime)
     status: Mapped[str] = mapped_column(Text)
-    download_url: Mapped[Optional[str]] = mapped_column(Text)
+    download_key: Mapped[Optional[str]] = mapped_column(Text)

@@ -51,6 +51,68 @@ def test_migration_8(alembic_engine, alembic_runner):
 
     assert "dummy_name" == rows[0][0], "Value should be a coalescence of resource_id and resource_name"
 
+def test_migration_11(alembic_engine, alembic_runner):
+    """
+    Migration no. 11 stores storage object keys instead of presigned
+    download URLs: the column is renamed and keys are recovered from
+    legacy URLs. Generated-file rows with unrecoverable keys are removed.
+    """
+    alembic_runner.migrate_up_before("11")
+
+    for action_id, download_url in [
+        ("local-log",
+         "http://localhost:5000/local_storage_multipart/multipart/"
+         "rdfm.actions/uuid-1"),
+        ("s3-log",
+         "https://bucket.s3.us-east-1.amazonaws.com/rdfm.actions/uuid-2"
+         "?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=3600"),
+        ("azure-log",
+         "https://account.blob.core.windows.net/container/rdfm.actions/uuid-3"
+         "?sv=2021-08-29&sig=dummy"),
+        ("broken-log", None),
+    ]:
+        alembic_runner.insert_into("action_logs", dict(
+            id=action_id,
+            action_id="dummy",
+            mac_address="00:00:00:00:00:00",
+            created=datetime(2026, 12, 1),
+            status="0",
+            download_url=download_url,
+        ))
+
+    for exec_id, filename, download_url in [
+        ("local-log", "file.txt",
+         "http://localhost:5000/local_storage_multipart/multipart/"
+         "rdfm.actions/uuid-4"),
+        ("azure-log", "file2.txt",
+         "https://account.blob.core.windows.net/container/rdfm.actions/uuid-5"
+         "?sv=2021-08-29&sig=dummy"),
+        ("broken-log", "file3.txt", "https://example.com/no-key-here"),
+    ]:
+        alembic_runner.insert_into("generated_files", dict(
+            exec_id=exec_id,
+            filename=filename,
+            download_url=download_url,
+        ))
+
+    alembic_runner.migrate_up_one()
+
+    with alembic_engine.connect() as conn:
+        keys = dict(conn.execute(text(
+            "SELECT id, download_key FROM action_logs")).fetchall())
+        generated = {(row[0], row[1]): row[2] for row in conn.execute(text(
+            "SELECT exec_id, filename, download_key FROM generated_files"
+        )).fetchall()}
+
+    assert keys["local-log"] == "rdfm.actions/uuid-1"
+    assert keys["s3-log"] == "rdfm.actions/uuid-2"
+    assert keys["azure-log"] == "rdfm.actions/uuid-3"
+    assert keys["broken-log"] is None
+
+    assert generated[("local-log", "file.txt")] == "rdfm.actions/uuid-4"
+    assert generated[("azure-log", "file2.txt")] == "rdfm.actions/uuid-5"
+    assert ("broken-log", "file3.txt") not in generated
+
 def test_smoke_migrate_on_db_with_coexisting_tables(db, request):
     """Perform a migration on a database with coexisting tables not managed by RDFM.
 

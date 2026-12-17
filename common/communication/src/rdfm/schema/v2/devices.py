@@ -96,8 +96,9 @@ class GeneratedFile():
     filename: str = field(metadata={
         "required": True
     })
-    download_url: str = field(metadata={
-        "required": True
+    download_url: Optional[str] = field(metadata={
+        "required": True,
+        "allow_none": True
     })
 
 

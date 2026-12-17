@@ -189,7 +189,10 @@ Component wraps functionality for displaying and working with a single rdfm devi
                                 <tr v-for="file in generatedFiles">
                                     <td>{{ file.filename }}</td>
                                     <td class="download-button">
-                                        <DownloadButton :url="file.download_url" />
+                                        <DownloadButton
+                                            v-if="file.download_url"
+                                            :url="file.download_url"
+                                        />
                                     </td>
                                 </tr>
                             </tbody>
