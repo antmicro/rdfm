@@ -27,6 +27,7 @@ TEST_PACKAGE_META = {
 }
 TEST_PACKAGE_CONTENT = b"rdfm test package\n" * 1000
 TEST_EXPIRY_TIME = 600
+TEST_SHORT_EXPIRY_TIME = 2
 
 
 @pytest.fixture
@@ -251,6 +252,45 @@ def test_upload_action_log(azurite_blob, create_driver):
     assert response.status_code == 200
     assert response.content == b"action output\n"
     assert 'filename="execution-42"' in response.headers["Content-Disposition"]
+
+
+def test_action_log_link_is_regenerated_after_expiry(azurite_blob, create_server_configuration,
+                                                     monkeypatch):
+    """ A log uploaded long before the link expiry stays downloadable
+
+    Storing the link at upload time would make it dead for good once it
+    expires; minting one on every request keeps the log accessible. The
+    expired link is asserted to stop working, so the last
+    assertion only passes when the link is regenerated per request.
+    """
+    import base64
+    import time
+    from flask import Flask
+    import device_mgmt.action as action
+
+    create_server_configuration.storage_driver = "azure"
+    monkeypatch.setattr(action, "LINK_EXPIRY", TEST_SHORT_EXPIRY_TIME)
+
+    app = Flask("test")
+    app.config["RDFM_CONFIG"] = create_server_configuration
+    with app.app_context():
+        key = action.add_output_to_storage(base64.b64encode(b"action output\n").decode())
+        assert key is not None and key.startswith("rdfm.actions/")
+
+        stale = action.get_output_download_url(key, "execution.log")
+        assert requests.get(stale).status_code == 200
+
+        status = requests.get(stale).status_code
+        deadline = time.monotonic() + TEST_SHORT_EXPIRY_TIME * 3
+        while status == 200 and time.monotonic() < deadline:
+            time.sleep(0.25)
+            status = requests.get(stale).status_code
+        assert status == 403, "the expired link must stop working"
+
+        fresh = action.get_output_download_url(key, "execution.log")
+        response = requests.get(fresh)
+        assert response.status_code == 200
+        assert response.content == b"action output\n"
 
 
 def test_attachment_header_escapes_filename(azurite_blob, ):
